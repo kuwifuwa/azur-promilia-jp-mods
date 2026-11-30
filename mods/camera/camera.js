@@ -1,4 +1,6 @@
 'use strict';
+const [cameraSetting] = require('./mod.json').settings;
+
 // Camera options, one checkbox each, on the game's two cameras: pre_worldVirtualCamera
 // (normal gameplay) and pre_photoCamera (photo mode). Each checked option writes "never"
 // values, confirmed in-game: the pitch fade only fully kicks in at void_max_angle, so moving
@@ -60,4 +62,12 @@ const summary = (ctx) => {
   return n ? `${n} camera ${plural(n)} on.` : 'The game\'s original camera.';
 };
 
-module.exports = { prepare, edits, summary, brief: summary };
+function brief({ settings }) {
+  const cells = settings.cells || {};
+  const labels = cameraSetting.simple
+    .filter(({ cols }) => cameraSetting.rows.every(({ value }) => cols.every((col) => cells[value]?.[col] === true)))
+    .map((group) => group.brief);
+  return labels.join(', ');
+}
+
+module.exports = { prepare, edits, summary, brief };

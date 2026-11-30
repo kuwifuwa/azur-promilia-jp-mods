@@ -84,6 +84,7 @@
 .lukmods-chevron { width:16px; height:16px; color:var(--dim); }
 .lukmods-section[open] .lukmods-chevron { transform:rotate(180deg); }
 .lukmods-brief { margin-left:auto; padding-left:16px; color:var(--dim); font-size:11px; white-space:nowrap; }
+.lukmods-section[data-section="Graphics"] .lukmods-brief { text-transform:capitalize; }
 .lukmods-section[open] .lukmods-brief { display:none; }
 .lukmods-mode { margin-left:auto; padding:2px 8px; border:0; border-radius:999px; background:none; color:var(--dim);
   font-size:11px !important; white-space:nowrap; cursor:pointer; }
@@ -437,7 +438,7 @@
    */
   function matrixField(mod, setting, shown, labelled, busy) {
     const cells = shown || {};
-    if (setting.simple && !advanced.has(mod.section)) return simpleField(mod, setting, cells, busy);
+    if (setting.simple && (setting.simpleOnly || !advanced.has(mod.section))) return simpleField(mod, setting, cells, busy);
     const root = el('div', 'lukmods-matrix-block');
     if (labelled) root.appendChild(el('span', 'lukmods-field-label', setting.label || mod.name));
     const table = el('table', 'lukmods-matrix');
@@ -542,6 +543,7 @@
 
   function section(name, brief, fill, modes) {
     const d = el('details', 'lukmods-section');
+    d.dataset.section = name;
     d.open = Boolean(open[name]);
     const summary = el('summary');
     summary.append(el('span', '', name));
@@ -621,8 +623,7 @@
       .map(([name, g]) => {
         const brief = g.mods.map((m) => m.brief).filter(Boolean).join(', ') || 'Off';
         const count = g.mods.reduce((n, m) => n + m.settings.length, 0);
-        // the heading's Simple / Advanced switch: only a section with a `simple` list gets it
-        const modes = g.mods.some((m) => m.settings.some((x) => x.type === 'matrix' && x.simple));
+        const modes = g.mods.some((m) => m.settings.some((x) => x.type === 'matrix' && x.simple && !x.simpleOnly));
         return section(name, brief, (body) => {
           for (const mod of g.mods) {
             for (const setting of mod.settings) {

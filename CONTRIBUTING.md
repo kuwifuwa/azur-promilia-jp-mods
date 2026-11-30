@@ -42,13 +42,13 @@ maintainer-tools/  update-translations, sign-release, check-release, create-sign
 {
  "id": "camera",
  "name": "Camera",
- "section": "Camera",
+ "section": "Graphics",
  "order": 20,
  "version": "0.4.0",
  "entry": "camera.js",
  "edits": ["camera-config"],
  "settings": [
-  { "key": "cells", "type": "matrix", "label": "Camera",
+  { "key": "cells", "type": "matrix", "label": "Camera", "simpleOnly": true,
     "simple": [{ "label": "Disable fading for players, mounts, and NPCs",
                  "cols": ["noPlayerPitchFade", "noPlayerDistanceFade", "noMountFade", "noNpcFade"] }],
     "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World" }],
@@ -64,7 +64,8 @@ Settings are `toggle` (checkbox), `choice` (radios for two options, a list for m
 of checkboxes: `rows` x `cols`, a cell off when unset; the value is
 `{ <row>: { <col>: true } }`). A matrix with a `simple` list gets a Simple / Advanced switch
 in its section heading: the Simple form is one checkbox per group, each covering every row of
-the group's `cols` — the same value as the table. The Mods popup draws them in the
+the group's `cols` — the same value as the table. Set `"simpleOnly": true` to always show
+the grouped checkboxes and hide the switch. The Mods popup draws the settings in the
 collapsible `section` (sections sorted by `order`), so a mod has no UI code. A setting alone
 in its section shows no label (the section title says it) unless it has `"labelled": true`.
 Changes are staged and built together when the player clicks Apply changes. The entry file exports:

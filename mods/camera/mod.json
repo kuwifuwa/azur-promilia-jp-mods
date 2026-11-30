@@ -1,7 +1,7 @@
 {
  "id": "camera",
  "name": "Camera",
- "section": "Camera",
+ "section": "Graphics",
  "order": 20,
  "description": "Options for the game's cameras: keep the player and NPCs visible at any angle or distance, and lift the vertical angle limits.",
  "version": "0.4.0",
@@ -12,13 +12,16 @@
    "key": "cells",
    "type": "matrix",
    "label": "Camera",
+   "simpleOnly": true,
    "simple": [
     {
      "label": "Disable fading for players, mounts, and NPCs",
+     "brief": "No-fade",
      "cols": ["noPlayerPitchFade", "noPlayerDistanceFade", "noMountFade", "noNpcFade"]
     },
     {
      "label": "Let the camera look straight up or straight down",
+     "brief": "enhanced angles",
      "cols": ["noPitchClamp"]
     }
    ],
