@@ -1,0 +1,57 @@
+{
+ "id": "camera",
+ "name": "Camera",
+ "description": "Friendly options for the game's cameras: keep the player and NPCs visible at any angle or distance, and lift the vertical look limits.",
+ "version": "0.2.0",
+ "entry": "camera.js",
+ "edits": [
+  "camera-config"
+ ],
+ "settings": [
+  {
+   "key": "cells",
+   "type": "matrix",
+   "label": "Camera",
+   "rows": [
+    {
+     "value": "pre_worldVirtualCamera.prefab",
+     "label": "World",
+     "hint": "Normal gameplay. Originals: fade starts -38 and completes at -58 (mounted -58 / -70), fade distance 0.85, NPC angle -50, NPC distance 2, NPC radius 3.5, pitch -70 to 70."
+    },
+    {
+     "value": "pre_photoCamera.prefab",
+     "label": "Photo",
+     "hint": "Photo mode (confirmed in-game). Originals: fade starts -25 (mounted -10), completes -50, fade distance 0.75, NPC angle -50, NPC distance 1, NPC radius 0.7, pitch -70 to 70."
+    }
+   ],
+   "cols": [
+    {
+     "value": "noPlayerPitchFade",
+     "label": "No Player Pitch Fade",
+     "hint": "void_start_angle and void_max_angle — where the pitch fade starts and where it completes. Checked: -90 / -90, past any pitch the camera can reach, so the fade never starts."
+    },
+    {
+     "value": "noPlayerDistanceFade",
+     "label": "No Player Distance Fade",
+     "hint": "void_distance — the distance at which the player fades. Checked: 0 (never)."
+    },
+    {
+     "value": "noMountFade",
+     "label": "No Mount Fade",
+     "hint": "void_start_angle_mount and void_max_angle_mount — where the mounted fade starts and completes. Checked: -90 / -90 (never)."
+    },
+    {
+     "value": "noNpcFade",
+     "label": "No NPC Fade",
+     "hint": "void_npc_angle, void_npc_distance and void_npc_radius — NPCs never fade, whatever the pitch or the distance to the camera. Checked: -90 / 0 / 0."
+    },
+    {
+     "value": "noPitchClamp",
+     "label": "No Pitch Clamp",
+     "hint": "m_VerticalAxis.m_MinValue and m_MaxValue — the camera's pitch limits, ±70 in the game. Checked: -90 / 90, so the camera can look nearly straight up and down. The camera may then clip through the player; that is the point."
+    }
+   ],
+   "default": {}
+  }
+ ]
+}

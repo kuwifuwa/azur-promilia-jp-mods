@@ -40,20 +40,27 @@ maintainer-tools/  update-translations, sign-release, check-release, create-sign
 
 ```json
 {
- "id": "camera-fade",
- "name": "Disable camera fade",
- "section": "Graphics",
+{
+ "id": "camera",
+ "name": "Camera",
+ "section": "Camera",
  "order": 20,
- "version": "0.1.0",
- "entry": "disable-camera-fade.js",
- "edits": ["camera-fade-config"],
- "settings": [{ "key": "enabled", "type": "toggle", "label": "Disable camera fade", "default": false }]
+ "version": "0.2.0",
+ "entry": "camera.js",
+ "edits": ["camera-config"],
+ "settings": [
+  { "key": "cells", "type": "matrix", "label": "Camera changes",
+    "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World" }],
+    "cols": [{ "value": "noPitchClamp", "label": "No Pitch Clamp", "hint": "m_VerticalAxis.m_MinValue / m_MaxValue…" }],
+    "default": {} }
+ ]
 }
 ```
 
-Settings are `toggle` (checkbox), `choice` (radios for two options, a list for more) or `range`
-(a slider: `min`, `max`, `step`, optional `prefix`, `suffix`, `offLabel`). The Mods popup draws
-them in the collapsible `section` (sections sorted by `order`), so a mod has no UI code. A
+Settings are `toggle` (checkbox), `choice` (radios for two options, a list for more), `range`
+(a slider: `min`, `max`, `step`, optional `prefix`, `suffix`, `offLabel`) or `matrix` (a table:
+one axis rows, one axis columns; a cell is off when unset). The Mods popup draws them in the
+collapsible `section` (sections sorted by `order`), so a mod has no UI code. A
 setting alone in its section shows no label (the section title says it) unless it has
 `"labelled": true`. Changes
 are staged and built together when the player clicks Apply changes. The entry file exports:
@@ -81,11 +88,11 @@ Game files and their editors (add a new one in `core/game-files/build-game-files
 
 - `string-pool`: all game text. `count`, `bytes(id)`, `text(id)`, `set(id, text)`.
 - `static-text-config`: the fixed menu labels. `entries`, `get(key)`, `set(key, text)`.
-- `camera-fade-config`: the world camera. `startAngle`, `setStartAngle(angle)`.
+- `camera-config`: the game's camera prefabs, keyed by asset file name (confirmed in-game: `pre_worldVirtualCamera.prefab` for normal gameplay, `pre_photoCamera.prefab` for photo mode; more join after they are identified in-game). Each `cameras.<name>` has `get(path)` / `set(path, value)`, where path is a fade field (`void_start_angle`, `void_distance` …) or the pitch clamp (`m_VerticalAxis.m_MinValue` / `m_VerticalAxis.m_MaxValue`).
 - `game.tables()` gives the decoded table file (read only); `core/formats/table-data.js`
   `table()` reads any table in it, `texts()` its Japanese text keys.
 
-`mods/camera-fade/` is a small complete example.
+`mods/camera/` is a small complete example.
 
 ## Never commit
 
