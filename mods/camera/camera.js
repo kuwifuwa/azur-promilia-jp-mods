@@ -1,63 +1,51 @@
 'use strict';
-// Camera settings, one slider per field, on the two cameras confirmed in-game:
-// pre_worldVirtualCamera (normal gameplay) and pre_photoCamera (photo mode). The sliders
-// start at each camera's original values; every change stages into the popup's pending set
-// and the global Apply changes button builds them together. Confirmed in-game: the pitch
-// fade ramps from void_start_angle to full at void_max_angle (its own band while mounted);
-// void_distance is the player fade distance; void_npc_angle / void_npc_distance /
-// void_npc_radius fade NPCs; the pitch is clamped by the Cinemachine vertical axis
-// (m_VerticalAxis.m_MinValue / m_MaxValue, ±70 in the game). A dual slider's two handles
-// write both fields of a band, in bar order: [completes, starts] for a fade band,
-// [min, max] for the pitch clamp. hide_distance and voidNpcRadius showed no visible effect
-// anywhere and are left untouched. The Mount -> Zoom In fade survives with every prefab
-// fade controller in the game's cache neutralized — it is code-driven, out of reach for a
-// data-only mod.
-const FIELDS = {
-  playerFadePitch: ['void_max_angle', 'void_start_angle'],
-  playerFadeDistance: ['void_distance'],
-  mountFadePitch: ['void_max_angle_mount', 'void_start_angle_mount'],
-  npcFadePitch: ['void_npc_angle'],
-  npcFadeDistance: ['void_npc_distance'],
-  npcFadeRadius: ['void_npc_radius'],
-  pitchClamp: ['m_VerticalAxis.m_MinValue', 'm_VerticalAxis.m_MaxValue'],
+// Camera options, one checkbox each, on the game's two cameras: pre_worldVirtualCamera
+// (normal gameplay) and pre_photoCamera (photo mode). Each checked option writes "never"
+// values, confirmed in-game: the pitch fade only fully kicks in at void_max_angle, so moving
+// the whole band to -90 puts it past any pitch the camera can reach; void_distance 0 never
+// fades by distance; while mounted the fade uses its own angle band; the pitch is clamped by
+// the Cinemachine vertical axis (m_VerticalAxis.m_MinValue / m_MaxValue, ±70 in the game).
+// The fade that appears while zooming in on a mount is not in any prefab — it is driven by
+// the game's code, and out of reach for a data-only mod.
+const OPTIONS = {
+  noPlayerPitchFade: { void_start_angle: -90, void_max_angle: -90 },
+  noPlayerDistanceFade: { void_distance: 0 },
+  noMountFade: { void_start_angle_mount: -90, void_max_angle_mount: -90 },
+  noNpcFade: { void_npc_angle: -90, void_npc_distance: 0 },
+  noPitchClamp: { 'm_VerticalAxis.m_MinValue': -90, 'm_VerticalAxis.m_MaxValue': 90 },
 };
-
-/** One slider value (or a { min, max } pair) -> the fields it writes, in order. */
-function writesFor(col, value) {
-  const paths = FIELDS[col];
-  if (!paths) return null;
-  if (paths.length === 2) {
-    if (typeof value !== 'object' || value === null) return null;
-    return [[paths[0], value.min], [paths[1], value.max]];
-  }
-  return [[paths[0], value]];
-}
 
 function prepare() {
   // the core's fingerprint already covers the settings; this marks the mod's logic version
-  return { fingerprint: 'camera:v13' };
+  return { fingerprint: 'camera:v14' };
+}
+
+/** The checked cells: [[camera, option], ...]. */
+function wanted(cells) {
+  const on = [];
+  for (const [camera, cols] of Object.entries(cells || {})) {
+    for (const [col, checked] of Object.entries(cols || {})) {
+      if (checked === true) on.push([camera, col]);
+    }
+  }
+  return on;
 }
 
 function edits({ settings }) {
-  const cells = settings.cells || {};
-  const on = [];
-  for (const [camera, cols] of Object.entries(cells)) {
-    for (const [col, value] of Object.entries(cols || {})) on.push([camera, col, value]);
-  }
+  const on = wanted(settings.cells);
   if (!on.length) return {};
   return {
     'camera-config': (editor) => {
       const stats = {};
-      for (const [camera, col, value] of on) {
+      for (const [camera, option] of on) {
         const cam = editor.cameras[camera];
         if (!cam) throw new Error(`Unknown camera "${camera}".`);
-        const writes = writesFor(col, value);
-        if (!writes) throw new Error(`Unknown camera field "${col}".`);
+        const changes = OPTIONS[option];
+        if (!changes) throw new Error(`Unknown camera option "${option}".`);
         stats[camera] = stats[camera] || {};
-        for (const [path, v] of writes) {
-          if (!Number.isFinite(v)) throw new Error(`The camera field ${col} needs a number.`);
-          stats[camera][path] = { before: cam.get(path), after: v };
-          cam.set(path, v);
+        for (const [path, value] of Object.entries(changes)) {
+          stats[camera][path] = { before: cam.get(path), after: value };
+          cam.set(path, value);
         }
       }
       return stats;
@@ -65,28 +53,11 @@ function edits({ settings }) {
   };
 }
 
-/** How many slider cells differ from the game's original values. */
-const changed = ({ settings }) => {
-  const mod = require('./mod.json');
-  const originals = Object.fromEntries(mod.settings[0].rows.map((r) => [r.value, r.originals]));
-  const cells = settings.cells || {};
-  let n = 0;
-  for (const [camera, cols] of Object.entries(cells)) {
-    const orig = originals[camera] || {};
-    for (const [col, value] of Object.entries(cols || {})) {
-      if (JSON.stringify(value) !== JSON.stringify(orig[col])) n++;
-    }
-  }
-  return n;
-};
-const plural = (n) => `change${n === 1 ? '' : 's'}`;
-const brief = (ctx) => {
-  const n = changed(ctx);
-  return n ? `${n} ${plural(n)} from the game` : 'Game defaults';
-};
-const badge = (ctx) => {
-  const n = changed(ctx);
-  return n ? `Camera: ${n} ${plural(n)}` : '';
+const count = ({ settings }) => wanted(settings.cells).length;
+const plural = (n) => `option${n === 1 ? '' : 's'}`;
+const summary = (ctx) => {
+  const n = count(ctx);
+  return n ? `${n} camera ${plural(n)} on.` : 'The game\'s original camera.';
 };
 
-module.exports = { prepare, edits, summary: brief, brief, badge };
+module.exports = { prepare, edits, summary, brief: summary };

@@ -3,8 +3,8 @@
  "name": "Camera",
  "section": "Camera",
  "order": 20,
- "description": "Tune the game's cameras: where the player and NPCs fade out, and how far the camera can look up and down.",
- "version": "0.3.0",
+ "description": "Options for the game's cameras: keep the player and NPCs visible at any angle or distance, and lift the vertical angle limits.",
+ "version": "0.4.0",
  "entry": "camera.js",
  "edits": ["camera-config"],
  "settings": [
@@ -12,95 +12,53 @@
    "key": "cells",
    "type": "matrix",
    "label": "Camera",
+   "simple": [
+    {
+     "label": "Disable fading for players, mounts, and NPCs",
+     "cols": ["noPlayerPitchFade", "noPlayerDistanceFade", "noMountFade", "noNpcFade"]
+    },
+    {
+     "label": "Let the camera look straight up or straight down",
+     "cols": ["noPitchClamp"]
+    }
+   ],
    "rows": [
     {
      "value": "pre_worldVirtualCamera.prefab",
      "label": "World",
-     "originals": {
-      "playerFadePitch": { "min": -58, "max": -38 },
-      "playerFadeDistance": 0.85,
-      "mountFadePitch": { "min": -70, "max": -58 },
-      "npcFadePitch": -50,
-      "npcFadeDistance": 2,
-      "npcFadeRadius": 3.5,
-      "pitchClamp": { "min": -70, "max": 70 }
-     },
-     "hint": "The normal gameplay camera (pre_worldVirtualCamera)."
+     "hint": "The camera used in normal gameplay."
     },
     {
      "value": "pre_photoCamera.prefab",
      "label": "Photo Mode",
-     "originals": {
-      "playerFadePitch": { "min": -50, "max": -25 },
-      "playerFadeDistance": 0.75,
-      "mountFadePitch": { "min": -50, "max": -10 },
-      "npcFadePitch": -50,
-      "npcFadeDistance": 1,
-      "npcFadeRadius": 0.7,
-      "pitchClamp": { "min": -70, "max": 70 }
-     },
-     "hint": "The photo-mode camera (pre_photoCamera)."
+     "hint": "The camera used in photo mode."
     }
    ],
    "cols": [
     {
-     "value": "playerFadePitch",
-     "label": "Player Fade Pitch",
-     "min": -90,
-     "max": 90,
-     "step": 1,
-     "dual": true,
-     "hint": "void_start_angle / void_max_angle — the player fade's angle band when the camera looks up from below: it starts at the higher handle and completes at the lower one. Both at -90: never fades."
+     "value": "noPlayerPitchFade",
+     "label": "No Player Pitch Fade",
+     "hint": "Keep your character visible even when the camera is looking up."
     },
     {
-     "value": "playerFadeDistance",
-     "label": "Player Fade Distance",
-     "min": 0,
-     "max": 256,
-     "step": 0.05,
-     "hint": "void_distance — the camera distance under which the player fades. 0: never."
+     "value": "noPlayerDistanceFade",
+     "label": "No Player Distance Fade",
+     "hint": "Keep your character visible even when the camera is close."
     },
     {
-     "value": "mountFadePitch",
-     "label": "Mount Fade Pitch",
-     "min": -90,
-     "max": 90,
-     "step": 1,
-     "dual": true,
-     "hint": "void_start_angle_mount / void_max_angle_mount — the mounted fade's angle band: starts at the higher handle, completes at the lower one. Both at -90: never fades."
+     "value": "noMountFade",
+     "label": "No Mount Fade",
+     "hint": "Keep your character and mount visible even when the camera is close or looking up."
     },
     {
-     "value": "npcFadePitch",
-     "label": "NPC Fade Pitch",
-     "min": -90,
-     "max": 90,
-     "step": 1,
-     "hint": "void_npc_angle — the pitch at which NPCs fade. -90: never."
+     "value": "noNpcFade",
+     "label": "No NPC Fade",
+     "hint": "Keep nearby NPCs visible even when the camera is close or looking up."
     },
     {
-     "value": "npcFadeDistance",
-     "label": "NPC Fade Distance",
-     "min": 0,
-     "max": 256,
-     "step": 0.05,
-     "hint": "void_npc_distance — the camera distance under which NPCs fade. 0: never."
-    },
-    {
-     "value": "npcFadeRadius",
-     "label": "NPC Fade Radius",
-     "min": 0,
-     "max": 256,
-     "step": 0.05,
-     "hint": "void_npc_radius — the NPC fade radius around an NPC between the camera and the player. 0: never."
-    },
-    {
-     "value": "pitchClamp",
-     "label": "Pitch Clamp",
-     "min": -90,
-     "max": 90,
-     "step": 1,
-     "dual": true,
-     "hint": "m_VerticalAxis.m_MinValue / m_MaxValue — the camera's pitch limits. The game clamps them to ±70; -90 / 90 lets the camera look nearly straight up and down (it may clip through the player — that is the point)."
+     "value": "noPitchClamp",
+     "label": "No Pitch Clamp",
+     "hint": "Let the camera look straight up or straight down."
     }
    ],
    "default": {}

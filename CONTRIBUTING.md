@@ -44,14 +44,16 @@ maintainer-tools/  update-translations, sign-release, check-release, create-sign
  "name": "Camera",
  "section": "Camera",
  "order": 20,
- "version": "0.3.0",
+ "version": "0.4.0",
  "entry": "camera.js",
  "edits": ["camera-config"],
  "settings": [
   { "key": "cells", "type": "matrix", "label": "Camera",
-    "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World", "originals": { "pitchClamp": { "min": -70, "max": 70 } } }],
-    "cols": [{ "value": "pitchClamp", "label": "Pitch Clamp", "min": -90, "max": 90, "step": 1, "dual": true,
-              "hint": "m_VerticalAxis.m_MinValue / m_MaxValue…" }],
+    "simple": [{ "label": "Disable fading for players, mounts, and NPCs",
+                 "cols": ["noPlayerPitchFade", "noPlayerDistanceFade", "noMountFade", "noNpcFade"] }],
+    "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World" }],
+    "cols": [{ "value": "noPitchClamp", "label": "No Pitch Clamp",
+               "hint": "m_VerticalAxis.m_MinValue / m_MaxValue…" }],
     "default": {} }
  ]
 }
@@ -59,12 +61,13 @@ maintainer-tools/  update-translations, sign-release, check-release, create-sign
 
 Settings are `toggle` (checkbox), `choice` (radios for two options, a list for more), `range`
 (a slider: `min`, `max`, `step`, optional `prefix`, `suffix`, `offLabel`) or `matrix` (a table
-of sliders: `rows` x `cols`; each col carries `min`, `max`, `step` and optional `dual` for a
-bar with two handles, each row `originals` for where its sliders start; the value is
-`{ <row>: { <col>: number | { min, max } } }`). The Mods popup draws them in the collapsible
-`section` (sections sorted by `order`), so a mod has no UI code. A setting alone in its
-section shows no label (the section title says it) unless it has `"labelled": true`. Changes
-are staged and built together when the player clicks Apply changes. The entry file exports:
+of checkboxes: `rows` x `cols`, a cell off when unset; the value is
+`{ <row>: { <col>: true } }`). A matrix with a `simple` list gets a Simple / Advanced switch
+in its section heading: the Simple form is one checkbox per group, each covering every row of
+the group's `cols` — the same value as the table. The Mods popup draws them in the
+collapsible `section` (sections sorted by `order`), so a mod has no UI code. A setting alone
+in its section shows no label (the section title says it) unless it has `"labelled": true`.
+Changes are staged and built together when the player clicks Apply changes. The entry file exports:
 
 | Export | Does |
 |---|---|
