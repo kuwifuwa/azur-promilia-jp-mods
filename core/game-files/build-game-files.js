@@ -8,7 +8,7 @@
 // Game files the mods can edit (all in the download cache, AzurPromiliaJP_Data\.res):
 //   'string-pool'         raw_base_package: every text in the game (story, quests, items, menus)
 //   'static-text-config'  default_package: the fixed interface labels (buttons, toggles)
-//   'camera-config'      default_package: the world and photo camera fade controllers
+//   'camera-config'      default_package: the camera prefabs (fade fields and the pitch clamp)
 // When the rebuilt label bundle no longer fits in its old place it is added at the end of its
 // pack, and its entry in default_package's manifest (+ .hash) is pointed at it.
 // The table file (raw_streaming_package) is only read.
@@ -69,27 +69,24 @@ function openBundle(target, original) {
 }
 
 /** Every camera prefab's pack target, keyed by its asset file name (the mod-facing camera name). */
-function cameraTargets(g, required) {
-  if (!g.m) {
-    if (required) throw new Error('The game has no default_package manifest; this game build is not supported by the camera mod.');
-    return [];
-  }
+function cameraTargets(g) {
+  if (!g.m) throw new Error('The game has no default_package manifest; this game build is not supported by the camera mod.');
   const out = [];
   for (const asset of files.CAMERA_ASSETS) {
     const key = path.basename(asset);
     const id = pool.find(g.poolPlain, g.info, asset);
-    const found = files.findCamera(g.gameDir, id, g.m, key, required);
-    if (found) out.push({ key, ...originals.packTarget(found) });
+    if (id <= 0) throw new Error(`The camera prefab ${key} was not found; this game build is not supported by the camera mod.`);
+    out.push({ key, ...originals.packTarget(files.findCamera(g.gameDir, id, g.m, key)) });
   }
   return out;
 }
 
 /** The camera packs and their originals (shared with the labels when both are in one pack). */
-async function openCameras(g, targets, { dataDir, state, log }) {
+async function openCameras(g, { dataDir, state, log }) {
   const shared = new Map();
   if (g.labelsT) shared.set(g.labelsT.file, g.labelsOriginal);
   const out = [];
-  for (const target of targets) {
+  for (const target of cameraTargets(g)) {
     let original = shared.get(target.file);
     if (!original) {
       original = await originals.originalOf(target, dataDir, state, log);
@@ -98,6 +95,21 @@ async function openCameras(g, targets, { dataDir, state, log }) {
     out.push({ key: target.key, target, original });
   }
   return out;
+}
+
+/** True when a camera pack is neither the game's original nor a file the mods built (e.g. after an in-game update). */
+function cameraPacksDamaged(g, state) {
+  try {
+    for (const target of cameraTargets(g)) {
+      if (!fs.existsSync(target.file)) continue;
+      const buf = fs.readFileSync(target.file);
+      const rec = state.files[target.file];
+      if (!target.isOriginal(buf) && !(rec && rec.builtSha === files.sha256(buf))) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /**
@@ -172,23 +184,49 @@ function labelsEditor(entries) {
   };
 }
 
-/** Camera editor with get(field) and set(field, value) for each camera prefab. */
+/** Where a field path lives in one camera's parsed prefab: { value, group, which?, name }. */
+function cameraFieldOf(parsed, key, path) {
+  if (path === 'm_VerticalAxis.m_MinValue' || path === 'm_VerticalAxis.m_MaxValue') {
+    const which = path.endsWith('MinValue') ? 'min' : 'max';
+    if (!parsed.axis || !parsed.axis[which]) throw new Error(`The ${key} camera has no vertical axis config (m_VerticalAxis).`);
+    return { value: parsed.axis[which].value, group: 'axis', which, name: which === 'min' ? 'm_MinValue' : 'm_MaxValue' };
+  }
+  if (!parsed.fade) throw new Error(`The ${key} camera has no fade controller.`);
+  const field = parsed.fade[path];
+  if (!field) throw new Error(`The ${key} camera's fade controller has no float field "${path}".`);
+  return { value: field.value, group: 'fade', name: path };
+}
+
+/**
+ * Camera editor, one entry per camera prefab. Each camera exposes
+ *   get(path)        the current value
+ *   set(path, value)  ask for a change (validated, written when the build commits)
+ * where path is a fade field ('void_start_angle' ...) or the pitch clamp
+ * ('m_VerticalAxis.m_MinValue' / 'm_VerticalAxis.m_MaxValue').
+ */
 function cameraEditor(cameras) {
   const list = {};
   for (const c of cameras) {
-    c.bundle = openBundle(c.target, c.original);
-    const original = cameraConfig.read(c.bundle.cab);
-    const changes = c.changes = new Map();
-    const originalValue = (field) => {
-      if (!original.has(field)) throw new Error(`The ${c.key} camera has no fade field "${field}".`);
-      return original.get(field);
-    };
+    const B = openBundle(c.target, c.original);
+    const parsed = cameraConfig.read(B.cab);
+    c.bundle = B.bundle;
+    c.cipher = B.cipher;
+    c.payload = B.payload;
+    c.node = B.node;
+    c.cab = B.cab;
+    const changes = {};
+    c.changes = changes;
     list[c.key] = {
-      get: (field) => changes.has(field) ? changes.get(field) : originalValue(field),
-      set: (field, value) => {
-        cameraConfig.checkValue(field, value);
-        if (value === originalValue(field)) changes.delete(field);
-        else changes.set(field, value);
+      get: (path) => {
+        const f = cameraFieldOf(parsed, c.key, path);
+        const pendingValue = changes.axis && f.group === 'axis' ? changes.axis[f.which] : changes.fade && f.group === 'fade' ? changes.fade[f.name] : undefined;
+        return pendingValue !== undefined ? pendingValue : f.value;
+      },
+      set: (path, value) => {
+        const f = cameraFieldOf(parsed, c.key, path);
+        cameraConfig.checkValue(f.name, value);
+        if (f.group === 'axis') (changes.axis = changes.axis || {})[f.which] = value;
+        else (changes.fade = changes.fade || {})[f.name] = value;
       },
     };
   }
@@ -238,15 +276,18 @@ async function build(opts) {
   const outputs = [[g.poolT, g.poolOriginal, g.poolOriginal, false]];
   if (g.labelsT) outputs.push([g.labelsT, g.labelsOriginal, g.labelsOriginal, false], [g.manifestT, g.manifestOriginal, g.manifestOriginal, false]);
 
-  // Restore any recorded or damaged camera packs when the mod is off. An undownloaded Photo
-  // Mode pack should not prevent restoration of a world pack edited by an older mod version.
+  // The camera packs take part when a mod edits them, when a mod edited them last time (so
+  // switching the mod off restores them), or when one is damaged (so Japanese / Remove all
+  // mods restore it).
   const cameraUsers = plans.filter((p) => p.edits['camera-config']);
-  const targets = cameraTargets(g, cameraUsers.length > 0).filter((target) =>
-    cameraUsers.length || state.files[target.file] || !target.isOriginal(fs.readFileSync(target.file)));
-  const cameras = await openCameras(g, targets, { dataDir, state, log });
-  if (cameras.length) {
-    for (const { target, original } of cameras) {
-      if (!outputs.some(([t]) => t.file === target.file)) outputs.push([target, original, original, false]);
+  const hadCamera = Object.values(state.mods || {}).some((m) => m.stats && m.stats['camera-config']) ||
+    Object.values(state.files).some((r) => r.role === 'camera');
+  let cameras = null;
+  if (cameraUsers.length || hadCamera || cameraPacksDamaged(g, state)) {
+    progress(0.75, 'Reading the cameras');
+    cameras = await openCameras(g, { dataDir, state, log });
+    for (const c of cameras) {
+      if (!outputs.some(([t]) => t.file === c.target.file)) outputs.push([c.target, c.original, c.original, false]);
     }
     if (!outputs.some(([t]) => t.file === g.manifestT.file)) outputs.push([g.manifestT, g.manifestOriginal, g.manifestOriginal, false]);
   }
@@ -285,17 +326,18 @@ async function build(opts) {
     }
   }
 
-  if (cameraUsers.length) {
+  if (cameras && cameraUsers.length) {
     progress(0.8, 'Building the cameras');
     const editor = cameraEditor(cameras);
     for (const { mod, edits } of cameraUsers) modStats[mod.id]['camera-config'] = (await edits['camera-config'](editor)) || null;
-    for (const { key, target, bundle: B, changes } of cameras) {
-      if (!changes.size) continue;
-      const patched = cameraConfig.write(B.cab, changes);
-      const rebuilt = unitycn.build(B.bundle, B.cipher, [{ path: B.node.path, flags: B.node.flags, data: patched.data }], B.payload);
-      replaceBundle(g.manifestT, outputs, target, rebuilt);
-      const changed = patched.edits.map((e) => `${e.name} ${e.before} -> ${e.after}`);
-      log(`${key} camera: ${changed.join(', ')}.`);
+    for (const c of cameras) {
+      if (!c.changes.fade && !c.changes.axis) continue;
+      const patched = cameraConfig.write(c.cab, c.changes);
+      if (!patched.changed) continue;
+      const rebuilt = unitycn.build(c.bundle, c.cipher, [{ path: c.node.path, flags: c.node.flags, data: patched.data }], c.payload);
+      replaceBundle(g.manifestT, outputs, c.target, rebuilt);
+      const changed = patched.edits.filter((e) => e.before !== e.after).map((e) => `${e.path} ${e.before} -> ${e.after}`);
+      log(`${c.key} camera: ${changed.join(', ')}.`);
     }
   }
 
