@@ -40,29 +40,30 @@ maintainer-tools/  update-translations, sign-release, check-release, create-sign
 
 ```json
 {
-{
  "id": "camera",
  "name": "Camera",
  "section": "Camera",
  "order": 20,
- "version": "0.2.0",
+ "version": "0.3.0",
  "entry": "camera.js",
  "edits": ["camera-config"],
  "settings": [
-  { "key": "cells", "type": "matrix", "label": "Camera changes",
-    "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World" }],
-    "cols": [{ "value": "noPitchClamp", "label": "No Pitch Clamp", "hint": "m_VerticalAxis.m_MinValue / m_MaxValue…" }],
+  { "key": "cells", "type": "matrix", "label": "Camera",
+    "rows": [{ "value": "pre_worldVirtualCamera.prefab", "label": "World", "originals": { "pitchClamp": { "min": -70, "max": 70 } } }],
+    "cols": [{ "value": "pitchClamp", "label": "Pitch Clamp", "min": -90, "max": 90, "step": 1, "dual": true,
+              "hint": "m_VerticalAxis.m_MinValue / m_MaxValue…" }],
     "default": {} }
  ]
 }
 ```
 
 Settings are `toggle` (checkbox), `choice` (radios for two options, a list for more), `range`
-(a slider: `min`, `max`, `step`, optional `prefix`, `suffix`, `offLabel`) or `matrix` (a table:
-one axis rows, one axis columns; a cell is off when unset). The Mods popup draws them in the
-collapsible `section` (sections sorted by `order`), so a mod has no UI code. A
-setting alone in its section shows no label (the section title says it) unless it has
-`"labelled": true`. Changes
+(a slider: `min`, `max`, `step`, optional `prefix`, `suffix`, `offLabel`) or `matrix` (a table
+of sliders: `rows` x `cols`; each col carries `min`, `max`, `step` and optional `dual` for a
+bar with two handles, each row `originals` for where its sliders start; the value is
+`{ <row>: { <col>: number | { min, max } } }`). The Mods popup draws them in the collapsible
+`section` (sections sorted by `order`), so a mod has no UI code. A setting alone in its
+section shows no label (the section title says it) unless it has `"labelled": true`. Changes
 are staged and built together when the player clicks Apply changes. The entry file exports:
 
 | Export | Does |
