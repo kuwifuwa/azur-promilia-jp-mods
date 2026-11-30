@@ -1,8 +1,5 @@
 'use strict';
-// The camera prefabs hold the fields this module edits, each located by name through the
-// prefab's embedded Unity type tree (never an archive byte offset):
-//   - the fade controller (void_start_angle, void_distance, ...) fades the player and NPCs;
-//   - the Cinemachine vertical axis (m_VerticalAxis.m_MinValue / m_MaxValue) clamps the pitch.
+// Locate the fade controller's fields by name through the prefab's embedded Unity type tree.
 // SerializedFile v22 / blob type-tree layout: UnityPy (MIT), SerializedFile.py
 // and TypeTreeNode.py. Only the supported little-endian, embedded-tree layout is
 // accepted. Unknown objects and every byte outside the written floats remain unchanged.
@@ -11,11 +8,10 @@ const COMMON = { 49: 'Array', 161: 'float', 263: 'MonoBehaviour', 374: 'm_GameOb
 const FADE_SIGNATURE = ['void_start_angle', 'void_max_angle', 'void_npc_distance', 'applyCollision', 'cameraOwner'];
 const align4 = (n) => Math.ceil(n / 4) * 4;
 
-/** A fade angle or pitch clamp is a degree value; the other fields are distances or radii. */
+/** Fade angles are degree values; distances and radii cannot be negative. */
 function checkValue(name, value) {
   if (!Number.isFinite(value)) throw new Error(`The camera field ${name} needs a finite number.`);
-  // angle fields carry 'angle' in their name (void_start_angle, void_start_angle_mount, ...)
-  const angle = name === 'm_MinValue' || name === 'm_MaxValue' || /angle/i.test(name);
+  const angle = /angle/i.test(name);
   if (angle && (value < -180 || value > 180)) throw new Error(`The camera field ${name} must be between -180 and 180.`);
   if (!angle && value < 0) throw new Error(`The camera field ${name} cannot be negative.`);
 }
@@ -70,10 +66,7 @@ function controller(cab) {
     p += dependencies * 4;
     types.push({ classId, roots });
   }
-  const fade = {}; // fade controller: field name -> { at, value }
-  const axis = {}; // vertical axis: 'min' / 'max' -> { at, value }
-  let fadeCount = 0;
-  let axisCount = 0;
+  let fade = null;
   for (let i = 0, n = count(1000000); i < n; i++) {
     p = align4(p);
     need(p, 24, dataAt);
@@ -86,13 +79,8 @@ function controller(cab) {
     if (type.classId !== 114 || type.roots.length !== 1) continue;
     const root = type.roots[0];
     const names = new Set(root.children.map((c) => c.name));
-    const fadeHit = FADE_SIGNATURE.every((name) => names.has(name));
-    let axisNode = null;
-    if (!fadeHit) {
-      axisNode = root.children.find((c) => c.name === 'm_VerticalAxis' && c.children.length) || null;
-      if (axisNode && !['m_MinValue', 'm_MaxValue'].every((name) => axisNode.children.some((c) => c.name === name))) axisNode = null;
-    }
-    if (!fadeHit && !axisNode) continue;
+    if (!FADE_SIGNATURE.every((name) => names.has(name))) continue;
+    if (fade) throw new Error('Expected one camera fade controller, found more than one.');
     const base = dataAt + relative;
     const limit = base + bytes;
     const spans = new Map();
@@ -127,67 +115,40 @@ function controller(cab) {
       return at;
     }
     if (walk(root, base, true) !== limit) throw new Error('The camera controller has an unexpected serialized size.');
-    if (fadeHit) {
-      if (++fadeCount > 1) throw new Error(`Expected one camera fade controller, found ${fadeCount}.`);
-      for (const [name, span] of spans) {
-        if (span.type !== 'float' || span.end - span.at !== 4) continue;
-        const value = cab.readFloatLE(span.at);
-        if (!Number.isFinite(value)) throw new Error(`The camera field ${name} is not a finite float.`);
-        fade[name] = { at: span.at, value };
-      }
-    } else {
-      if (++axisCount > 1) throw new Error(`Expected one camera vertical axis, found ${axisCount}.`);
-      const span = spans.get('m_VerticalAxis');
-      if (!span) throw new Error('The camera vertical axis is missing.');
-      // walk the axis struct itself, with the same machinery, to locate its fields
-      if (walk(axisNode, span.at, true) !== span.end) throw new Error('The camera vertical axis has an unexpected serialized size.');
-      for (const which of ['min', 'max']) {
-        const name = which === 'min' ? 'm_MinValue' : 'm_MaxValue';
-        const field = spans.get(name);
-        if (!field || field.type !== 'float' || field.end - field.at !== 4) throw new Error(`The camera ${name} is not a float.`);
-        const value = cab.readFloatLE(field.at);
-        if (!Number.isFinite(value)) throw new Error(`The camera ${name} is not a finite float.`);
-        axis[which] = { at: field.at, value };
-      }
+    fade = new Map();
+    for (const [name, span] of spans) {
+      if (span.type !== 'float' || span.end - span.at !== 4) continue;
+      const value = cab.readFloatLE(span.at);
+      if (!Number.isFinite(value)) throw new Error(`The camera field ${name} is not a finite float.`);
+      fade.set(name, { at: span.at, value });
     }
   }
-  return { fade: fadeCount ? fade : null, axis: axisCount ? axis : null };
+  if (!fade) throw new Error('This camera has no fade controller.');
+  return fade;
 }
 
-/** { fade: { <field>: value } | null, axis: { min, max } | null } — every float field by name. */
-function read(cab) { return controller(cab); }
+/** Fade controller float values by field name. */
+function read(cab) {
+  return new Map(Array.from(controller(cab), ([name, field]) => [name, field.value]));
+}
 
 /**
- * Write float fields: changes = { fade?: { <field>: value }, axis?: { min?, max? } }.
- * Returns { data, changed, edits }; edits lists { path, before, after } for every request.
+ * Write the requested fade controller floats by name.
+ * Returns { data, edits }; edits lists { name, before, after } for each changed field.
  */
 function write(cab, changes) {
-  const c = controller(cab);
-  const edits = [];
-  const fadeChanges = changes && changes.fade;
-  if (fadeChanges) {
-    if (!c.fade) throw new Error('This camera has no fade controller.');
-    for (const [name, value] of Object.entries(fadeChanges)) {
-      const field = c.fade[name];
-      if (!field) throw new Error(`The camera fade controller has no float field "${name}".`);
-      checkValue(name, value);
-      edits.push({ path: name, at: field.at, before: field.value, after: value });
-    }
-  }
-  const axisChanges = changes && changes.axis;
-  if (axisChanges) {
-    if (!c.axis) throw new Error('This camera has no vertical axis config (m_VerticalAxis).');
-    for (const [which, value] of Object.entries(axisChanges)) {
-      const name = which === 'min' ? 'm_MinValue' : which === 'max' ? 'm_MaxValue' : null;
-      const field = name && c.axis[which];
-      if (!field) throw new Error(`The camera vertical axis has no field "${which}".`);
-      checkValue(name, value);
-      edits.push({ path: `m_VerticalAxis.${name}`, at: field.at, before: field.value, after: value });
-    }
-  }
+  const fade = controller(cab);
   const data = Buffer.from(cab);
-  for (const e of edits) data.writeFloatLE(e.after, e.at);
-  return { data, changed: edits.some((e) => e.before !== e.after), edits };
+  const edits = [];
+  for (const [name, value] of changes) {
+    const field = fade.get(name);
+    if (!field) throw new Error(`The camera fade controller has no float field "${name}".`);
+    checkValue(name, value);
+    if (field.value === value) continue;
+    data.writeFloatLE(value, field.at);
+    edits.push({ name, before: field.value, after: value });
+  }
+  return { data, edits };
 }
 
 module.exports = { read, write, checkValue };

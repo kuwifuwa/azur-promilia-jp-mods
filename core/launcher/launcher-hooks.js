@@ -50,6 +50,8 @@ function loadMods() {
   const root = path.join(modDir, 'mods');
   const out = [];
   for (const id of fs.existsSync(root) ? fs.readdirSync(root).sort() : []) {
+    // Signed updates leave the retired camera-fade files on existing installs.
+    if (id === 'camera-fade' && out.some((mod) => mod.id === 'camera')) continue;
     const dir = path.join(root, id);
     const meta = folder.readJson(path.join(dir, 'mod.json'), null);
     if (!meta) continue;
@@ -123,7 +125,8 @@ function isOn(mod, s = settings()) {
 function settingsOf(mod, s = settings()) {
   const values = {};
   for (const def of mod.meta.settings || []) values[def.key] = def.default;
-  return { ...values, ...(s.mods[mod.id] || {}) };
+  const saved = s.mods[mod.id] || (mod.id === 'camera' ? s.mods['camera-fade'] : null);
+  return { ...values, ...saved };
 }
 
 function call(mod, fn, ...args) {

@@ -1,51 +1,31 @@
 'use strict';
-// Camera options, one checkbox each, on the game's two cameras: pre_worldVirtualCamera
-// (normal gameplay) and pre_photoCamera (photo mode). Each checked option writes "never"
-// values, confirmed in-game: the pitch fade only fully kicks in at void_max_angle, so moving
-// the whole band to -90 puts it past any pitch the camera can reach; void_distance 0 never
-// fades by distance; while mounted the fade uses its own angle band; the pitch is clamped by
-// the Cinemachine vertical axis (m_VerticalAxis.m_MinValue / m_MaxValue, ±70 in the game).
-// The fade that appears while zooming in on a mount is not in any prefab — it is driven by
-// the game's code, and out of reach for a data-only mod.
-const OPTIONS = {
-  noPlayerPitchFade: { void_start_angle: -90, void_max_angle: -90 },
-  noPlayerDistanceFade: { void_distance: 0 },
-  noMountFade: { void_start_angle_mount: -90, void_max_angle_mount: -90 },
-  noNpcFade: { void_npc_angle: -90, void_npc_distance: 0 },
-  noPitchClamp: { 'm_VerticalAxis.m_MinValue': -90, 'm_VerticalAxis.m_MaxValue': 90 },
+
+// Both ends of each pitch fade band must be moved below the camera's reachable pitch.
+// A distance of zero disables the distance fade.
+const NO_FADE = {
+  void_start_angle: -90,
+  void_max_angle: -90,
+  void_distance: 0,
+  void_start_angle_mount: -90,
+  void_max_angle_mount: -90,
+  void_npc_angle: -90,
+  void_npc_distance: 0,
 };
 
-function prepare() {
-  // the core's fingerprint already covers the settings; this marks the mod's logic version
-  return { fingerprint: 'camera:v14' };
-}
-
-/** The checked cells: [[camera, option], ...]. */
-function wanted(cells) {
-  const on = [];
-  for (const [camera, cols] of Object.entries(cells || {})) {
-    for (const [col, checked] of Object.entries(cols || {})) {
-      if (checked === true) on.push([camera, col]);
-    }
-  }
-  return on;
+function prepare({ settings }) {
+  return { fingerprint: settings.enabled === true ? 'camera:no-fade' : null };
 }
 
 function edits({ settings }) {
-  const on = wanted(settings.cells);
-  if (!on.length) return {};
+  if (settings.enabled !== true) return {};
   return {
-    'camera-config': (editor) => {
+    'camera-config': ({ cameras }) => {
       const stats = {};
-      for (const [camera, option] of on) {
-        const cam = editor.cameras[camera];
-        if (!cam) throw new Error(`Unknown camera "${camera}".`);
-        const changes = OPTIONS[option];
-        if (!changes) throw new Error(`Unknown camera option "${option}".`);
-        stats[camera] = stats[camera] || {};
-        for (const [path, value] of Object.entries(changes)) {
-          stats[camera][path] = { before: cam.get(path), after: value };
-          cam.set(path, value);
+      for (const [name, camera] of Object.entries(cameras)) {
+        stats[name] = {};
+        for (const [field, value] of Object.entries(NO_FADE)) {
+          stats[name][field] = { before: camera.get(field), after: value };
+          camera.set(field, value);
         }
       }
       return stats;
@@ -53,11 +33,6 @@ function edits({ settings }) {
   };
 }
 
-const count = ({ settings }) => wanted(settings.cells).length;
-const plural = (n) => `option${n === 1 ? '' : 's'}`;
-const summary = (ctx) => {
-  const n = count(ctx);
-  return n ? `${n} camera ${plural(n)} on.` : 'The game\'s original camera.';
-};
+const brief = ({ settings }) => (settings.enabled === true ? 'No fade' : '');
 
-module.exports = { prepare, edits, summary, brief: summary };
+module.exports = { prepare, edits, brief };

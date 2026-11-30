@@ -96,12 +96,16 @@ function findLabels(gameDir, labelsPathId, m) {
 }
 
 /** `name` is the prefab's file name, used in the error messages. */
-function findCamera(gameDir, pathId, m, name) {
+function findCamera(gameDir, pathId, m, name, required) {
   const b = manifest.bundleOfAsset(m, pathId);
+  if (!b && !required) return null;
   if (!b) throw new Error(`The camera prefab ${name} is not in the game manifest.`);
   const p = manifest.pack(m, b.pack);
   const file = cachePath(gameDir, 'default_package', p.name);
-  if (!fs.existsSync(file)) throw new Error(`The camera prefab ${name} is not in the download cache. Start the game once to download it.`);
+  if (!fs.existsSync(file)) {
+    if (required) throw new Error(`The camera prefab ${name} is not in the download cache. Start the game once to download it.`);
+    return null;
+  }
   return { ...p, file, pkg: 'default_package', role: 'camera', build: m.build, bundleId: b.id, slot: { offset: b.offset, size: b.size, crc: b.crc } };
 }
 
