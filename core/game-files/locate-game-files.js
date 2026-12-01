@@ -19,13 +19,19 @@ const CAMERA_ASSETS = [
   'Assets/ResourcesAssets/Program/Camera/pre_photoCamera.prefab',
 ];
 // The key-hint prefabs the Hide HUD controls mod can edit: the cellKeyIcon cells (the
-// translucent circle with the key glyph, hub HUD and guide panels), their pooled variant
-// partShortKey (world HUD and menus). The board that lays the cells out instantiates them,
-// so it needs no edit of its own.
+// translucent circle with the key glyph, hub HUD and guide panels), the two pooled
+// short-key widgets — partShortKey (the Lua attach path) and pcShortKey (the C#
+// CellShortcutKey views the ShortcutGuidePc panel spawns; its keybg state is the white
+// square behind a hold key) — and the ShortcutGuide cells — the world's right-side action
+// lines like "Ride Kibo" or "Hold: Manage Mounts" (cellShortcutGuideR; the D variant is the
+// same cell placed elsewhere).
 const HUD_ASSETS = [
   'Assets/ResourcesAssets/UI/Pages/Main/ShortcutPc/cellKeyIcon.prefab',
   'Assets/ResourcesAssets/UI/Pages/Guide/cellKeyIcon.prefab',
   'Assets/ResourcesAssets/UI/Pages/ShortCut/partShortKey.prefab',
+  'Assets/ResourcesAssets/UI/Pages/ShortCut/pcShortKey.prefab',
+  'Assets/ResourcesAssets/UI/Pages/Main/ShortcutPc/cellShortcutGuideD.prefab',
+  'Assets/ResourcesAssets/UI/Pages/Main/ShortcutPc/cellShortcutGuideR.prefab',
 ];
 
 const resDir = (gameDir) => path.join(gameDir, 'AzurPromiliaJP_Data', '.res');

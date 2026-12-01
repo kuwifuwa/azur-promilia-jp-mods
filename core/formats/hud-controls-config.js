@@ -5,18 +5,31 @@
 // the world camera's event ever fires — but the prefabs are download-cache data, and the
 // color is the one property the game's Lua binds never write (they set text, sprites and
 // GameObject actives; the partShortKey part even re-enables components its binds manage).
+// TMP texts render with their own m_fontColor / m_fontColor32 rather than the inherited
+// m_Color, so those are zeroed too.
 //
-// Assets (each its own bundle, three packs):
+// Assets (each its own bundle, four packs):
 //   UI/Pages/Main/ShortcutPc/cellKeyIcon.prefab      the translucent circle + key glyph cell
-//   UI/Pages/Main/ShortcutPc/pageShortcutGuidePc.prefab  the board that lays the cells out
 //   UI/Pages/Guide/cellKeyIcon.prefab                the same cell, guide-panel variant
-//   UI/Pages/ShortCut/partShortKey.prefab            the pooled widget (menus, world HUD)
+//   UI/Pages/ShortCut/partShortKey.prefab            the pooled widget, Lua attach path
+//                                                     (menus, world HUD); its animation
+//                                                     components are disabled too, since
+//                                                     its press / long-press clips re-write
+//                                                     the images' colors at runtime
+//   UI/Pages/ShortCut/pcShortKey.prefab              the pooled widget, C# side: the
+//                                                     CellShortcutKey views the ShortcutGuide
+//                                                     panel spawns (its keybg state is the
+//                                                     white square behind a hold key)
+//   UI/Pages/Main/ShortcutPc/cellShortcutGuideD.prefab  the ShortcutGuide cells: the world's
+//   UI/Pages/Main/ShortcutPc/cellShortcutGuideR.prefab  right-side action lines ("Ride Kibo",
+//                                                     "Hold: Manage Mounts" ...), shown one
+//                                                     per action by ShortcutGuidePcManager
 //
 // SerializedFile v22 / blob type-tree layout: UnityPy (MIT), SerializedFile.py and
 // TypeTreeNode.py. Only the supported little-endian, embedded-tree layout is accepted, and
 // every field is found through the type tree, never at a hard-coded offset.
 const ALIGN = 0x4000;
-const COMMON = { 49: 'Array', 161: 'float', 263: 'MonoBehaviour', 374: 'm_GameObject', 427: 'm_Name', 490: 'm_Script', 840: 'string', 894: 'TypelessData' };
+const COMMON = { 49: 'Array', 161: 'float', 263: 'MonoBehaviour', 349: 'm_Enabled', 374: 'm_GameObject', 427: 'm_Name', 490: 'm_Script', 840: 'string', 894: 'TypelessData' };
 const align4 = (n) => Math.ceil(n / 4) * 4;
 
 function parseCab(cab) {
@@ -114,12 +127,15 @@ function fieldAt(cab, type, base, name) {
 
 /**
  * The patched prefab node: every text / image graphic (a MonoBehaviour whose type tree has
- * m_Sprite or m_text/m_Text — Lens LImage / LText and TMP like their UGUI bases) gets its
- * color alpha set to 0. UGUI images and Texts render with their inherited m_Color; TMP
- * overrides the color property to its own m_fontColor (with a packed m_fontColor32 beside
- * it), so all of them are zeroed. Colors are 4 floats (r, g, b, a — alpha last) or packed
- * 4-byte RGBA32, told apart by the node's declared size. In-place, so the bundle keeps its
- * size. Returns { changed, data, edits } like the camera config's write.
+ * m_Sprite or m_text/m_Text — Lens LImage / LText and TMP like their UGUI bases) is disabled
+ * (m_Enabled = 0) and gets its color alpha set to 0. The disable is the durable lever: Lens
+ * animations (LAnimation) re-write image colors at runtime, but a disabled component renders
+ * nothing whatever is written into it; the zeroed colors are the second lever for anything
+ * that re-enables components. UGUI images and Texts render with their inherited m_Color;
+ * TMP overrides the color property to its own m_fontColor (with a packed m_fontColor32
+ * beside it), so all of them are zeroed. Colors are 4 floats (r, g, b, a — alpha last) or
+ * packed 4-byte RGBA32, told apart by the node's declared size. In-place, so the bundle
+ * keeps its size. Returns { changed, data, edits } like the camera config's write.
  */
 function write(cab) {
   const { dataAt, types, entries } = parseCab(cab);
@@ -146,6 +162,17 @@ function write(cab) {
     const base = dataAt + e.byteOffset;
     const end = base + e.byteSize;
     let touched = false;
+    // disable the graphic too: an animation (Lens LAnimation) can re-write the color at
+    // runtime, but a disabled component does not render at all, whatever is written into it
+    try {
+      const on = fieldAt(data, t, base, 'm_Enabled');
+      if (on >= base && on < end && data[on] !== 0) {
+        const was = data[on];
+        data[on] = 0;
+        edits.push({ path: `#${e.pathId} m_Enabled`, before: was, after: 0 });
+        touched = true;
+      }
+    } catch {}
     for (const [name, node] of fields) {
       let at;
       try {

@@ -455,7 +455,7 @@ async function build(opts) {
         const patched = hudConfig.write(open.cab);
         const rebuilt = unitycn.build(open.bundle, open.cipher, [{ path: open.node.path, flags: open.node.flags, data: patched.data }], open.payload);
         replaceBundle(g.manifestT, outputs, h.target, rebuilt);
-        log(`${h.key}: ${patched.edits.length} key-hint graphic(s) hidden.`);
+        log(`${h.key}: ${patched.edits.length} key-hint edit(s) hidden.`);
       }
     }
   }
