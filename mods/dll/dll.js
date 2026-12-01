@@ -6,6 +6,10 @@
 // (dll\Assembly-CSharp.dll + a generated manifest — core/game-files/dll-package.js). Enter the
 // world once and the game runs the DLL; the event fires on every world entry, so nothing else
 // is needed to keep it loaded.
+//
+// The header's master switch (the "enabled" setting) gates the whole load; the DLL features
+// below it only write their flags into the package's luk-mods.ini, which the DLL body
+// (dll\src\CsHotfix.cs) reads: a feature's code runs only when its line says true.
 function prepare() {
   // the core's fingerprint already covers the settings; this marks the mod's logic version
   return { fingerprint: 'dll:v1' };
@@ -19,8 +23,20 @@ function edits({ settings }) {
   };
 }
 
-const brief = ({ settings }) => (settings.enabled === true ? 'On' : '');
+// The package's feature flags, { <ini line>: boolean } — core/game-files/dll-package.js
+// writes them as luk-mods.ini next to the DLL. Keep in sync with what dll\src\CsHotfix.cs
+// reads. Called with a ctx object like every other mod hook: features({ settings }).
+const features = ({ settings }) => ({
+  'hide-uid': settings.hideUid === true,
+  'hide-ping': settings.hidePing === true,
+});
+
+const brief = ({ settings }) => {
+  if (settings.enabled !== true) return '';
+  const on = Object.entries(features({ settings })).filter(([, v]) => v).map(([k]) => k.replace('-', ' '));
+  return on.length ? 'On: ' + on.join(', ') : 'On';
+};
 const summary = ({ settings }) =>
   settings.enabled === true ? 'The mods\u2019 C# code is loaded in the game.' : 'The game runs its own code only.';
 
-module.exports = { prepare, edits, brief, summary };
+module.exports = { prepare, edits, brief, summary, features };

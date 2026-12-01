@@ -4,9 +4,9 @@
  "section": "Graphics",
  "order": 20,
  "description": "Options for the game's cameras: keep the player and NPCs visible at any angle or distance, and lift the vertical angle limits.",
- "version": "0.4.0",
+ "version": "0.5.0",
  "entry": "camera.js",
- "edits": ["camera-config"],
+ "edits": ["camera-config", "hud-controls-config"],
  "settings": [
   {
    "key": "cells",
@@ -65,6 +65,13 @@
     }
    ],
    "default": {}
+  },
+  {
+   "key": "hideHudControls",
+   "type": "toggle",
+   "label": "Hide HUD controls",
+   "default": false,
+   "hint": "Hides the key hints next to icons: the small translucent circle with a key or mouse button inside."
   }
  ]
 }

@@ -1,7 +1,8 @@
 'use strict';
 // The HybridCLR hotfix package the DLL mod's data hook makes the game load: the prebuilt
-// Assembly-CSharp.dll (shipped in dll\) plus a generated hotfix_manifest.xml, both written into
-// the game's LocalLow CodeRes\HybridCLR\HotfixDlls folder — the game's local hot-update channel.
+// Assembly-CSharp.dll (shipped in dll\) plus a generated hotfix_manifest.xml and
+// luk-mods.ini (the DLL's feature flags), all written into the game's LocalLow
+// CodeRes\HybridCLR\HotfixDlls folder — the game's local hot-update channel.
 //
 // The game itself can write a package there (an official hotfix), and so can other tools (e.g.
 // the CPDD English patch), and only one package fits the folder: whatever a deploy overwrites
@@ -30,11 +31,13 @@ function hotfixDir(gameDir) {
 const backupOf = (dataDir, name) => path.join(dataDir, 'backups', 'HotfixDlls', name);
 
 /**
- * Write the package. Returns the state record ({ dir, files: { <name>: { builtSha } } }) that
- * remove() and isCurrent() later match the folder against. Runs before the game files are
- * written: if it fails, the data hook that loads the package is never written either.
+ * Write the package. `features` ({ <ini line>: boolean }) becomes its luk-mods.ini, the
+ * flags the DLL body switches its code on. Returns the state record ({ dir, files:
+ * { <name>: { builtSha } } }) that remove() and isCurrent() later match the folder against.
+ * Runs before the game files are written: if it fails, the data hook that loads the package
+ * is never written either.
  */
-function deploy({ gameDir, dataDir, log }) {
+function deploy({ gameDir, dataDir, features, log }) {
   const dir = hotfixDir(gameDir);
   let dll;
   try {
@@ -42,9 +45,15 @@ function deploy({ gameDir, dataDir, log }) {
   } catch {
     throw new Error(`The mods' hotfix DLL is missing (${path.relative(dataDir, shippedDll())}). Run windows-install-azuprojp-mods.bat again to get it.`);
   }
+  // luk-mods.ini, plain ini: one "<flag> = true|false" per feature. The DLL body reads the
+  // file as text and looks for "\n<flag> = true" — every flag sits on its own line and the
+  // comment above makes sure a '\n' always precedes the first one.
+  const flags = Object.entries(features || {})
+    .map(([name, on]) => `${name} = ${on === true ? 'true' : 'false'}\n`).join('');
   const writes = [
     { name: 'Assembly-CSharp.dll', data: dll },
     { name: 'hotfix_manifest.xml', data: Buffer.from(loader.manifest(), 'utf8') },
+    { name: 'luk-mods.ini', data: Buffer.from('# luk-mods: the DLL\'s feature flags, managed by the launcher.\n' + flags, 'utf8') },
   ];
   fs.mkdirSync(dir, { recursive: true });
   const record = { dir, files: {} };

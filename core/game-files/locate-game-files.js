@@ -18,6 +18,15 @@ const CAMERA_ASSETS = [
   'Assets/ResourcesAssets/Program/Camera/pre_worldVirtualCamera.prefab',
   'Assets/ResourcesAssets/Program/Camera/pre_photoCamera.prefab',
 ];
+// The key-hint prefabs the Hide HUD controls mod can edit: the cellKeyIcon cells (the
+// translucent circle with the key glyph, hub HUD and guide panels), their pooled variant
+// partShortKey (world HUD and menus). The board that lays the cells out instantiates them,
+// so it needs no edit of its own.
+const HUD_ASSETS = [
+  'Assets/ResourcesAssets/UI/Pages/Main/ShortcutPc/cellKeyIcon.prefab',
+  'Assets/ResourcesAssets/UI/Pages/Guide/cellKeyIcon.prefab',
+  'Assets/ResourcesAssets/UI/Pages/ShortCut/partShortKey.prefab',
+];
 
 const resDir = (gameDir) => path.join(gameDir, 'AzurPromiliaJP_Data', '.res');
 const cachePath = (gameDir, pkg, name) => path.join(resDir(gameDir), pkg, 'BundleFiles', name + '.r');
@@ -105,6 +114,16 @@ function findCamera(gameDir, pathId, m, name) {
   return { ...p, file, pkg: 'default_package', role: 'camera', build: m.build, bundleId: b.id, slot: { offset: b.offset, size: b.size, crc: b.crc } };
 }
 
+/** Same as findCamera, for the key-hint prefabs the Hide HUD controls mod patches. */
+function findHud(gameDir, pathId, m, name) {
+  const b = manifest.bundleOfAsset(m, pathId);
+  if (!b) throw new Error(`The key-hint prefab ${name} is not in the game manifest.`);
+  const p = manifest.pack(m, b.pack);
+  const file = cachePath(gameDir, 'default_package', p.name);
+  if (!fs.existsSync(file)) throw new Error(`The key-hint prefab ${name} is not in the download cache. Start the game once to download it.`);
+  return { ...p, file, pkg: 'default_package', role: 'hud', build: m.build, bundleId: b.id, slot: { offset: b.offset, size: b.size, crc: b.crc } };
+}
+
 function isOriginal(buf, target) {
   return buf.length === target.size && crc32(buf) === target.crc;
 }
@@ -144,6 +163,7 @@ function writeAtomic(file, data) {
 module.exports = {
   STATIC_LABELS_ASSET,
   CAMERA_ASSETS,
+  HUD_ASSETS,
   resDir,
   cachePath,
   sha256,
@@ -151,6 +171,7 @@ module.exports = {
   findTables,
   findLabels,
   findCamera,
+  findHud,
   isOriginal,
   manifestBuilds,
   isGameDir,

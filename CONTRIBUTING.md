@@ -111,6 +111,7 @@ Game files and their editors (add a new one in `core/game-files/build-game-files
 - `static-text-config`: the fixed menu labels. `entries`, `get(key)`, `set(key, text)`.
 - `camera-config`: the game's camera prefabs, keyed by asset file name (confirmed in-game: `pre_worldVirtualCamera.prefab` for normal gameplay, `pre_photoCamera.prefab` for photo mode; more join after they are identified in-game). Each `cameras.<name>` has `get(path)` / `set(path, value)`, where path is a fade field (`void_start_angle`, `void_distance` …) or the pitch clamp (`m_VerticalAxis.m_MinValue` / `m_VerticalAxis.m_MaxValue`).
 - `dll-loader-config`: the hotfix trigger. `patch(cameraName)` adds the calls that make the game load the hotfix package (`dll\`) on that camera's camera-live event. The core writes the package itself; the image there stays minimal (see *dll/* above).
+- `hud-controls-config`: the key-hint prefabs (a fixed asset list, `core/game-files/locate-game-files.js`: `HUD_ASSETS`). `patch()` zeroes every text / image graphic's `m_Color` alpha in them, so the translucent key circles render nothing wherever the game instantiates the widgets — a data patch because those prefabs are unloaded by the time the hotfix DLL runs.
 - `game.tables()` gives the decoded table file (read only); `core/formats/table-data.js`
   `table()` reads any table in it, `texts()` its Japanese text keys.
 

@@ -83,6 +83,8 @@
 .lukmods-section[open] > summary { margin-bottom:12px; }
 .lukmods-chevron { width:16px; height:16px; color:var(--dim); }
 .lukmods-section[open] .lukmods-chevron { transform:rotate(180deg); }
+.lukmods-head-toggle { display:inline-flex; align-items:center; margin-right:2px; cursor:pointer; }
+.lukmods-head-toggle input { margin:0; }
 .lukmods-brief { margin-left:auto; padding-left:16px; color:var(--dim); font-size:11px; white-space:nowrap; }
 .lukmods-section[data-section="Graphics"] .lukmods-brief { text-transform:capitalize; }
 .lukmods-section[open] .lukmods-brief { display:none; }
@@ -91,6 +93,7 @@
 .lukmods-mode:hover { color:var(--text); background:var(--line); }
 .lukmods-section:not([open]) .lukmods-mode { display:none; }
 .lukmods-fields { display:grid; gap:8px; }
+.lukmods-fields.lukmods-locked { opacity:.45; } /* the section's header switch is off: nothing below it takes effect */
 .lukmods-field { display:flex; align-items:center; gap:12px; min-height:20px; }
 .lukmods-field > .lukmods-field-label { flex:1; white-space:nowrap; }
 .lukmods-options { display:flex; flex-wrap:wrap; gap:16px; }
@@ -543,11 +546,26 @@
     return root;
   }
 
-  function section(name, brief, fill, modes) {
+  function section(name, brief, fill, modes, header) {
     const d = el('details', 'lukmods-section');
     d.dataset.section = name;
     d.open = Boolean(open[name]);
     const summary = el('summary');
+    if (header) {
+      // A toggle with "placement": "header" in mod.json: the section's master switch. A click
+      // in it must not also collapse the section (the summary toggles on any click).
+      const shown = Boolean(shownValue(header.mod, header.setting));
+      const row = el('label', 'lukmods-head-toggle');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = shown;
+      input.disabled = Boolean(header.busy);
+      input.addEventListener('change', () => stage(header.mod, header.setting, input.checked));
+      row.addEventListener('click', (e) => e.stopPropagation());
+      row.append(input);
+      if (header.setting.hint) row.title = header.setting.hint;
+      summary.append(row);
+    }
     summary.append(el('span', '', name));
     summary.insertAdjacentHTML('beforeend', ICONS.chevron);
     if (modes) {
@@ -571,6 +589,8 @@
     });
     const body = el('div', 'lukmods-fields');
     fill(body);
+    // with the header switch off, nothing in the body takes effect: say so with its looks
+    if (header && !Boolean(shownValue(header.mod, header.setting))) body.classList.add('lukmods-locked');
     d.append(summary, body);
     return d;
   }
@@ -626,15 +646,21 @@
         const brief = g.mods.map((m) => m.brief).filter(Boolean).join(', ') || 'Off';
         const count = g.mods.reduce((n, m) => n + m.settings.length, 0);
         const modes = g.mods.some((m) => m.settings.some((x) => x.type === 'matrix' && x.simple && !x.simpleOnly));
+        // a "placement": "header" toggle belongs to the heading, not the body rows
+        const headerMod = g.mods.find((m) => m.settings.some((x) => x.placement === 'header' && x.type === 'toggle'));
+        const header = headerMod
+          ? { mod: headerMod, setting: headerMod.settings.find((x) => x.placement === 'header' && x.type === 'toggle'), busy: s.busy }
+          : null;
         return section(name, brief, (body) => {
           for (const mod of g.mods) {
             for (const setting of mod.settings) {
+              if (setting.placement === 'header') continue;
               const f = fieldOf(mod, setting, count > 1 || setting.labelled === true, s.busy);
               if (f) body.appendChild(f);
             }
           }
           if (s.busy) body.classList.add('lukmods-busy');
-        }, modes);
+        }, modes, header);
       });
   }
 

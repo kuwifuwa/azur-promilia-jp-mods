@@ -3,17 +3,31 @@
  "name": "DLL",
  "section": "DLL",
  "order": 50,
- "description": "Run the mods' own compiled C# code inside the game. A hook in the world camera makes the game load the mods' hotfix package from its LocalLow folder and run it.",
- "version": "0.1.0",
+ "description": "Run the mods' own compiled C# code inside the game. The header switch loads the hotfix package (a hook in the world camera makes the game read it from its LocalLow folder); each feature below switches on part of what the DLL does.",
+ "version": "0.6.0",
  "entry": "dll.js",
  "edits": ["dll-loader-config"],
  "settings": [
   {
    "key": "enabled",
    "type": "toggle",
-   "label": "Enable",
+   "placement": "header",
    "default": false,
-   "hint": "Loads the mods' C# DLL when you enter the world.\nOnly one hotfix package fits the game's CodeRes folder: whatever is there now is backed up and put back when this is turned off."
+   "hint": "Master switch: ticked, the game loads the mods' C# DLL when you enter the world; unticked, none of the features below load at all.\nOnly one hotfix package fits the game's CodeRes folder: whatever is there now is backed up and put back when this is turned off."
+  },
+  {
+   "key": "hideUid",
+   "type": "toggle",
+   "label": "Hide UID",
+   "default": true,
+   "hint": "Hides your UID at the bottom left of the screen."
+  },
+  {
+   "key": "hidePing",
+   "type": "toggle",
+   "label": "Hide ping",
+   "default": true,
+   "hint": "Hides the ping icon and number at the bottom left of the screen."
   }
  ]
 }

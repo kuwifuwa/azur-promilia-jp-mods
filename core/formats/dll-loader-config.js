@@ -16,7 +16,7 @@ const COMMON = { 49: 'Array', 161: 'float', 263: 'MonoBehaviour', 374: 'm_GameOb
 const align4 = (n) => Math.ceil(n / 4) * 4;
 
 // What the hook calls and what the hotfix package must implement: the names the game's AOT
-// binary declares. The data patch here, the shipped DLL (dll\CsHotfix.cs) and the generated
+// binary declares. The data patch here, the shipped DLL (dll\src\CsHotfix.cs) and the generated
 // manifest all use these; nothing may change on one side alone.
 const ASSEMBLY = 'Assembly-CSharp';
 const TYPE = 'CsHotfix';

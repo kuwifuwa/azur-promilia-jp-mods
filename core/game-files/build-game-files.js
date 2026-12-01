@@ -23,13 +23,14 @@ const unitycn = require('../formats/unitycn-bundle');
 const staticText = require('../formats/static-text-config');
 const cameraConfig = require('../formats/camera-config');
 const dllLoader = require('../formats/dll-loader-config');
+const hudConfig = require('../formats/hud-controls-config');
 const dllPackage = require('./dll-package');
 const manifest = require('../formats/yooasset-manifest');
 const { crc32 } = require('../formats/crc32');
 const files = require('./locate-game-files');
 const originals = require('./originals-and-backups');
 
-const EDITABLE = ['string-pool', 'static-text-config', 'camera-config', 'dll-loader-config'];
+const EDITABLE = ['string-pool', 'static-text-config', 'camera-config', 'dll-loader-config', 'hud-controls-config'];
 
 // ---------------------------------------------------------------- opening the game
 
@@ -85,6 +86,19 @@ function cameraTargets(g) {
   return out;
 }
 
+/** Every key-hint prefab's pack target, keyed by its asset file name. */
+function hudTargets(g) {
+  if (!g.m) throw new Error('The game has no default_package manifest; this game build is not supported by the DLL mod.');
+  const out = [];
+  for (const asset of files.HUD_ASSETS) {
+    const key = path.basename(asset);
+    const id = pool.find(g.poolPlain, g.info, asset);
+    if (id <= 0) throw new Error(`The key-hint prefab ${key} was not found; this game build is not supported by the DLL mod.`);
+    out.push({ key, ...originals.packTarget(files.findHud(g.gameDir, id, g.m, key)) });
+  }
+  return out;
+}
+
 /** The camera packs and their originals (shared with the labels when both are in one pack). */
 async function openCameras(g, { dataDir, state, log }) {
   const shared = new Map();
@@ -101,10 +115,35 @@ async function openCameras(g, { dataDir, state, log }) {
   return out;
 }
 
+/** The key-hint packs and their originals. */
+async function openHuds(g, { dataDir, state, log }) {
+  const out = [];
+  for (const target of hudTargets(g)) {
+    const original = await originals.originalOf(target, dataDir, state, log);
+    out.push({ key: target.key, target, original });
+  }
+  return out;
+}
+
 /** True when a camera pack is neither the game's original nor a file the mods built (e.g. after an in-game update). */
 function cameraPacksDamaged(g, state) {
   try {
     for (const target of cameraTargets(g)) {
+      if (!fs.existsSync(target.file)) continue;
+      const buf = fs.readFileSync(target.file);
+      const rec = state.files[target.file];
+      if (!target.isOriginal(buf) && !(rec && rec.builtSha === files.sha256(buf))) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/** True when a key-hint pack is neither the game's original nor a file the mods built. */
+function hudPacksDamaged(g, state) {
+  try {
+    for (const target of hudTargets(g)) {
       if (!fs.existsSync(target.file)) continue;
       const buf = fs.readFileSync(target.file);
       const rec = state.files[target.file];
@@ -253,6 +292,21 @@ function dllLoaderEditor(cameras) {
   };
 }
 
+/**
+ * HUD controls editor: `patch()` asks for every key-hint prefab's graphics to be hidden.
+ * The asset list is fixed (core/game-files/locate-game-files.js: HUD_ASSETS), so there are
+ * no arguments to get wrong; the patch is applied in the rebuild below.
+ */
+function hudEditor() {
+  return {
+    asked: false,
+    patch() {
+      this.asked = true;
+      return { hidden: true };
+    },
+  };
+}
+
 /** What a game context gives a mod's edits(): the game folder and read access to the tables. */
 const gameContext = (g) => ({ gameDir: g.gameDir, tables: g.tables, poolCount: g.info.count });
 
@@ -298,7 +352,8 @@ async function build(opts) {
 
   // The camera packs take part when a mod edits them (camera fields or the DLL loader's hook),
   // when a mod edited them last time (so switching the mod off restores them), or when one is
-  // damaged (so Japanese / Remove all mods restore it).
+  // damaged (so Japanese / Remove all mods restore it). The key-hint packs follow the same
+  // rule for the Hide HUD controls patch.
   const cameraUsers = plans.filter((p) => p.edits['camera-config'] || p.edits['dll-loader-config']);
   const hadCamera = Object.values(state.mods || {}).some((m) => m.stats && (m.stats['camera-config'] || m.stats['dll-loader-config'])) ||
     Object.values(state.files).some((r) => r.role === 'camera');
@@ -308,6 +363,19 @@ async function build(opts) {
     cameras = await openCameras(g, { dataDir, state, log });
     for (const c of cameras) {
       if (!outputs.some(([t]) => t.file === c.target.file)) outputs.push([c.target, c.original, c.original, false]);
+    }
+    if (!outputs.some(([t]) => t.file === g.manifestT.file)) outputs.push([g.manifestT, g.manifestOriginal, g.manifestOriginal, false]);
+  }
+
+  const hudUsers = plans.filter((p) => p.edits['hud-controls-config']);
+  const hadHud = Object.values(state.mods || {}).some((m) => m.stats && m.stats['hud-controls-config']) ||
+    Object.values(state.files).some((r) => r.role === 'hud');
+  let huds = null;
+  if (hudUsers.length || hadHud || hudPacksDamaged(g, state)) {
+    progress(0.78, 'Reading the key hints');
+    huds = await openHuds(g, { dataDir, state, log });
+    for (const h of huds) {
+      if (!outputs.some(([t]) => t.file === h.target.file)) outputs.push([h.target, h.original, h.original, false]);
     }
     if (!outputs.some(([t]) => t.file === g.manifestT.file)) outputs.push([g.manifestT, g.manifestOriginal, g.manifestOriginal, false]);
   }
@@ -375,11 +443,37 @@ async function build(opts) {
     }
   }
 
+  if (huds && hudUsers.length) {
+    progress(0.82, 'Building the key hints');
+    const editor = hudEditor();
+    for (const { mod, edits } of hudUsers) {
+      if (edits['hud-controls-config']) modStats[mod.id]['hud-controls-config'] = (await edits['hud-controls-config'](editor)) || null;
+    }
+    if (editor.asked) {
+      for (const h of huds) {
+        const open = openBundle(h.target, h.original);
+        const patched = hudConfig.write(open.cab);
+        const rebuilt = unitycn.build(open.bundle, open.cipher, [{ path: open.node.path, flags: open.node.flags, data: patched.data }], open.payload);
+        replaceBundle(g.manifestT, outputs, h.target, rebuilt);
+        log(`${h.key}: ${patched.edits.length} key-hint graphic(s) hidden.`);
+      }
+    }
+  }
+
   // The hotfix package is written before the game files: if it fails, the data hook that loads
   // it is never written either. (A package without the hook is inert; a hook without a package
-  // would make the game's loader fail on every camera-live event.)
-  const dllActive = plans.some((p) => p.edits['dll-loader-config']);
-  if (dllActive) state.dllPackage = dllPackage.deploy({ gameDir, dataDir, log });
+  // would make the game's loader fail on every camera-live event.) Its luk-mods.ini comes from
+  // the DLL mod's features({ settings }) — { <ini line>: boolean }, what the DLL body switches
+  // on. A missing hook means the mod folder is out of date with this core: fail loudly instead
+  // of silently shipping a package whose every feature is off.
+  const dllPlan = plans.find((p) => p.edits['dll-loader-config']);
+  if (dllPlan) {
+    if (typeof dllPlan.mod.module.features !== 'function') {
+      throw new Error('The DLL mod\'s code is out of date (its features hook is missing). Update the mods (run windows-install-azuprojp-mods.bat again), then start the game.');
+    }
+    const features = dllPlan.mod.module.features({ settings: dllPlan.mod.settings }) || {};
+    state.dllPackage = dllPackage.deploy({ gameDir, dataDir, features, log });
+  }
 
   progress(0.85, 'Writing the game files');
   for (const [target, data, original, built] of outputs) {
@@ -389,7 +483,7 @@ async function build(opts) {
   }
   // The other way round for taking the package out: the game files are already the originals
   // again, so a failure here cannot leave the hook pointing at a half-removed package.
-  if (!dllActive && state.dllPackage) dllPackage.remove({ dataDir, state, log });
+  if (!dllPlan && state.dllPackage) dllPackage.remove({ dataDir, state, log });
   // Records of files that are no longer targets (renamed by a game update) are dropped:
   // the game no longer reads those files.
   for (const f of Object.keys(state.files)) if (!outputs.some(([t]) => t.file === f)) delete state.files[f];

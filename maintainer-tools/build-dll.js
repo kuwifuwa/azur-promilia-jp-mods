@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Build the mods' hotfix DLL: compile dll\CsHotfix.cs into dll\Assembly-CSharp.dll. That file is
+// Build the mods' hotfix DLL: compile the C# sources in dll\src into dll\Assembly-CSharp.dll. That file is
 // committed and shipped as-is (players get it with the install; nothing is compiled on their
 // PCs), so run this after changing the source and commit both together.
 //
