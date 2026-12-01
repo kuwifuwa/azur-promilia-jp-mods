@@ -1,0 +1,19 @@
+{
+ "id": "dll",
+ "name": "DLL",
+ "section": "DLL",
+ "order": 50,
+ "description": "Run the mods' own compiled C# code inside the game. A hook in the world camera makes the game load the mods' hotfix package from its LocalLow folder and run it.",
+ "version": "0.1.0",
+ "entry": "dll.js",
+ "edits": ["dll-loader-config"],
+ "settings": [
+  {
+   "key": "enabled",
+   "type": "toggle",
+   "label": "Enable",
+   "default": false,
+   "hint": "Loads the mods' C# DLL when you enter the world.\nOnly one hotfix package fits the game's CodeRes folder: whatever is there now is backed up and put back when this is turned off."
+  }
+ ]
+}

@@ -113,10 +113,10 @@ function fetchRel(source, rel, bust) {
 
 // Same rules as core\system\mod-folder.js (this file cannot use it before it is downloaded).
 const isScript = (rel) => !rel.includes('/') && /\.(bat|sh)$/i.test(rel);
-// The shell (as isShellFile there): core, the scripts, and each mod's mod.json, entry file and
-// "always" files. A mod's other files download when it is turned on.
+// The shell (as isShellFile there): core, dll (the hotfix DLL), the scripts, and each mod's
+// mod.json, entry file and "always" files. A mod's other files download when it is turned on.
 function isShellFile(rel, modDir) {
-  if (rel.startsWith('core/') || isScript(rel)) return true;
+  if (rel.startsWith('core/') || rel.startsWith('dll/') || isScript(rel)) return true;
   const m = /^mods\/([^/]+)\/(.+)$/.exec(rel);
   if (!m) return false;
   if (m[2] === 'mod.json') return true;

@@ -20,10 +20,17 @@ core/launcher/     inside the launcher: entry point, Mods button and popup, game
 core/game-files/   build: originals -> every mod's edits -> each game file written once; backups
 core/formats/      the game's file formats (string pool, tables, bundles, manifests, labels, camera)
 core/install/      what the install / remove scripts run
-core/system/       finding the launcher and game, updates, the mod folder
+core/system/       finding the launcher and game, signed updates, the mod folder
+dll/               the mods' hotfix DLL: C# sources in dll\src, the prebuilt copy that ships next to them
 mods/<id>/         one folder per mod: mod.json + one .js
 maintainer-tools/  update-translations, set-repository
 ```
+
+`dll\Assembly-CSharp.dll` is a build artifact, committed and shipped as-is (players never compile
+anything). Change the sources in `dll\src\`, rebuild with `node maintainer-tools/build-dll.js
+<DummyDll folder>` (the game's dumped reference assemblies, from an Il2CppDumper run — every
+developer keeps a copy, it is never committed) and commit both together. The DLL image must stay
+minimal: one type, one method, everything inline.
 
 | Change | File |
 |---|---|
@@ -103,6 +110,7 @@ Game files and their editors (add a new one in `core/game-files/build-game-files
 - `string-pool`: all game text. `count`, `bytes(id)`, `text(id)`, `set(id, text)`.
 - `static-text-config`: the fixed menu labels. `entries`, `get(key)`, `set(key, text)`.
 - `camera-config`: the game's camera prefabs, keyed by asset file name (confirmed in-game: `pre_worldVirtualCamera.prefab` for normal gameplay, `pre_photoCamera.prefab` for photo mode; more join after they are identified in-game). Each `cameras.<name>` has `get(path)` / `set(path, value)`, where path is a fade field (`void_start_angle`, `void_distance` …) or the pitch clamp (`m_VerticalAxis.m_MinValue` / `m_VerticalAxis.m_MaxValue`).
+- `dll-loader-config`: the hotfix trigger. `patch(cameraName)` adds the calls that make the game load the hotfix package (`dll\`) on that camera's camera-live event. The core writes the package itself; the image there stays minimal (see *dll/* above).
 - `game.tables()` gives the decoded table file (read only); `core/formats/table-data.js`
   `table()` reads any table in it, `texts()` its Japanese text keys.
 
