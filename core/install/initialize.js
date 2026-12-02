@@ -134,7 +134,7 @@ const gitSha = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`)
 
 function isPublished(rel) {
   if (/^[^/]+\.(bat|sh)$/i.test(rel)) return true;
-  if (!/^(core|mods)\//.test(rel)) return false;
+  if (!/^(core|dll|mods)\//.test(rel)) return false;
   const parts = rel.split('/');
   const name = parts[parts.length - 1];
   return !parts.includes('todo') && name !== 'master.csv' && !name.endsWith('.tmp');
@@ -155,7 +155,7 @@ async function fetchRelease(source) {
       for (const e of fs.readdirSync(path.join(source, ...rel.split('/')), { withFileTypes: true })) {
         const r = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory()) {
-          if (rel || r === 'core' || r === 'mods') walk(r);
+          if (rel || r === 'core' || r === 'dll' || r === 'mods') walk(r);
         } else if (isPublished(r)) {
           const data = fs.readFileSync(path.join(source, ...r.split('/')));
           files[r] = { sha: gitSha(data), size: data.length };
