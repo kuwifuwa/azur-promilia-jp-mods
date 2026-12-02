@@ -56,6 +56,14 @@
 .lukmods-popup::-webkit-scrollbar { width:6px; } .lukmods-popup::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
 .lukmods-popup button, .lukmods-popup input, .lukmods-popup select { font:inherit; }
 
+/* a warning dialog for switches that need an explicit opt-in (the header's "confirm" in mod.json) */
+.lukmods-overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:60; }
+.lukmods-dialog { width:min(320px, calc(100vw - 32px)); padding:14px; border-radius:8px; background:var(--section); border:1px solid var(--border); box-shadow:0 8px 24px rgba(0,0,0,.45); }
+.lukmods-dialog-head { display:flex; align-items:center; gap:8px; color:#fbbf24; font-size:13px; }
+.lukmods-warning { width:20px; height:20px; flex:none; }
+.lukmods-dialog-text { margin:10px 0 0; color:var(--text); font-weight:500; line-height:1.5; }
+.lukmods-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+
 .lukmods-head { display:flex; align-items:center; gap:4px; padding:8px; color:var(--dim); }
 .lukmods-head h1 { margin:0; padding:0 4px; font:inherit; color:inherit; white-space:nowrap; }
 .lukmods-head h1 a { color:inherit; text-decoration:none; cursor:pointer; }
@@ -146,6 +154,8 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M12.026 2c-5.509 0-9.974 4.465-9.974 9.974c0 4.406 2.857 8.145 6.821 9.465c.499.09.679-.217.679-.481c0-.237-.008-.865-.011-1.696c-2.775.602-3.361-1.338-3.361-1.338c-.452-1.152-1.107-1.459-1.107-1.459c-.905-.619.069-.605.069-.605c1.002.07 1.527 1.028 1.527 1.028c.89 1.524 2.336 1.084 2.902.829c.091-.645.351-1.085.635-1.334c-2.214-.251-4.542-1.107-4.542-4.93c0-1.087.389-1.979 1.024-2.675c-.101-.253-.446-1.268.099-2.64c0 0 .837-.269 2.742 1.021a9.6 9.6 0 0 1 2.496-.336a9.6 9.6 0 0 1 2.496.336c1.906-1.291 2.742-1.021 2.742-1.021c.545 1.372.203 2.387.099 2.64c.64.696 1.024 1.587 1.024 2.675c0 3.833-2.33 4.675-4.552 4.922c.355.308.675.916.675 1.846c0 1.334-.012 2.41-.012 2.737c0 .267.178.577.687.479C19.146 20.115 22 16.379 22 11.974C22 6.465 17.535 2 12.026 2"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m8 8l4 4m0 0l4 4m-4-4l4-4m-4 4l-4 4"/></svg>',
     chevron: '<svg class="lukmods-chevron" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m7 10l5 5l5-5"/></svg>',
+    warning:
+      '<svg class="lukmods-warning" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3.5 2.7 19.5h18.6z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 9.5v5"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>',
   };
 
   let status = null;
@@ -356,6 +366,33 @@
     renderPopup(true);
   }
 
+  /** A warning dialog before a switch that asks for an explicit opt-in. Not remembered. */
+  function askConfirm(message, onConfirm) {
+    if (!popup) return;
+    const overlay = el('div', 'lukmods-overlay');
+    const dialog = el('div', 'lukmods-dialog');
+    const head = el('div', 'lukmods-dialog-head');
+    head.insertAdjacentHTML('beforeend', ICONS.warning);
+    head.appendChild(el('span', '', 'Warning'));
+    const text = el('p', 'lukmods-dialog-text', message);
+    const actions = el('div', 'lukmods-dialog-actions');
+    const cancel = el('button', 'lukmods-btn', 'Cancel');
+    const confirm = el('button', 'lukmods-btn lukmods-primary', 'Confirm');
+    actions.append(cancel, confirm);
+    dialog.append(head, text, actions);
+    overlay.appendChild(dialog);
+    // clicks stay inside the popup (which stops them), so the launcher's click-away does not fire
+    const close = () => overlay.remove();
+    cancel.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    confirm.addEventListener('click', () => {
+      close();
+      onConfirm();
+    });
+    popup.appendChild(overlay);
+    confirm.focus();
+  }
+
   /** The control(s) of one setting. `labelled`: show its label (off when it is alone in its section,
    *  unless the setting has "labelled": true). */
   function fieldOf(mod, setting, labelled, busy) {
@@ -560,7 +597,16 @@
       input.type = 'checkbox';
       input.checked = shown;
       input.disabled = Boolean(header.busy);
-      input.addEventListener('change', () => stage(header.mod, header.setting, input.checked));
+      input.addEventListener('change', () => {
+        // a "confirm" switch warns before it turns on; the acknowledgement is not kept, so
+        // every off -> on transition asks again (Cancel leaves it off)
+        if (header.setting.confirm && input.checked) {
+          input.checked = false;
+          askConfirm(header.setting.confirm, () => stage(header.mod, header.setting, true));
+          return;
+        }
+        stage(header.mod, header.setting, input.checked);
+      });
       row.addEventListener('click', (e) => e.stopPropagation());
       row.append(input);
       if (header.setting.hint) row.title = header.setting.hint;
