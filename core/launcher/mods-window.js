@@ -56,12 +56,12 @@
 .lukmods-popup::-webkit-scrollbar { width:6px; } .lukmods-popup::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
 .lukmods-popup button, .lukmods-popup input, .lukmods-popup select { font:inherit; }
 
-/* a warning dialog for switches that need an explicit opt-in (the header's "confirm" in mod.json) */
+/* a warning dialog for toggles that need an explicit opt-in (a setting's "confirm" in mod.json) */
 .lukmods-overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:60; }
 .lukmods-dialog { width:min(320px, calc(100vw - 32px)); padding:14px; border-radius:8px; background:var(--section); border:1px solid var(--border); box-shadow:0 8px 24px rgba(0,0,0,.45); }
 .lukmods-dialog-head { display:flex; align-items:center; gap:8px; color:#fbbf24; font-size:13px; }
 .lukmods-warning { width:20px; height:20px; flex:none; }
-.lukmods-dialog-text { margin:10px 0 0; color:var(--text); font-weight:500; line-height:1.5; }
+.lukmods-dialog-text { margin:10px 0 0; color:var(--text); font-weight:500; line-height:1.5; white-space:pre-line; }
 .lukmods-dialog-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
 
 .lukmods-head { display:flex; align-items:center; gap:4px; padding:8px; color:var(--dim); }
@@ -91,8 +91,6 @@
 .lukmods-section[open] > summary { margin-bottom:12px; }
 .lukmods-chevron { width:16px; height:16px; color:var(--dim); }
 .lukmods-section[open] .lukmods-chevron { transform:rotate(180deg); }
-.lukmods-head-toggle { display:inline-flex; align-items:center; margin-right:2px; cursor:pointer; }
-.lukmods-head-toggle input { margin:0; }
 .lukmods-brief { margin-left:auto; padding-left:16px; color:var(--dim); font-size:11px; white-space:nowrap; }
 .lukmods-section[data-section="Graphics"] .lukmods-brief { text-transform:capitalize; }
 .lukmods-section[open] .lukmods-brief { display:none; }
@@ -101,11 +99,13 @@
 .lukmods-mode:hover { color:var(--text); background:var(--line); }
 .lukmods-section:not([open]) .lukmods-mode { display:none; }
 .lukmods-fields { display:grid; gap:8px; }
-.lukmods-fields.lukmods-locked { opacity:.45; } /* the section's header switch is off: nothing below it takes effect */
+/* a "dll" setting: tagged DLL, and greyed out while DLL injection (General) is off */
+.lukmods-tag { padding:1px 6px; border-radius:999px; background:rgba(252,211,77,.14); color:#fcd34d; font-size:10px; line-height:14px; }
+.lukmods-popup label.lukmods-locked { opacity:.45; cursor:default; }
 .lukmods-field { display:flex; align-items:center; gap:12px; min-height:20px; }
 .lukmods-field > .lukmods-field-label { flex:1; white-space:nowrap; }
 .lukmods-options { display:flex; flex-wrap:wrap; gap:16px; }
-.lukmods-popup label { display:flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; }
+.lukmods-popup label { display:flex; align-items:center; gap:6px; width:fit-content; cursor:pointer; white-space:nowrap; } /* only the text is clickable, not the empty row */
 .lukmods-popup input { margin:0; cursor:pointer; }
 .lukmods-popup input[disabled], .lukmods-popup select[disabled] { cursor:default; }
 .lukmods-busy label { cursor:default; opacity:.6; }
@@ -336,7 +336,9 @@
   let dragging = false; // a slider is held: redrawing now would drop it
 
   // Which sections are open; kept in the launcher's page storage when it allows it.
+  // Before the user opens or closes a section, only these start open (first boot); the rest collapsed.
   const OPEN_KEY = 'lukmods-open-sections';
+  const OPEN_FIRST = ['General', 'Game text language'];
   let open = {};
   try {
     open = JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {};
@@ -366,8 +368,8 @@
     renderPopup(true);
   }
 
-  /** A warning dialog before a switch that asks for an explicit opt-in. Not remembered. */
-  function askConfirm(message, onConfirm) {
+  /** A warning dialog before a toggle that asks for an explicit opt-in. Not remembered. */
+  function askConfirm(message, confirmLabel, onConfirm) {
     if (!popup) return;
     const overlay = el('div', 'lukmods-overlay');
     const dialog = el('div', 'lukmods-dialog');
@@ -377,7 +379,7 @@
     const text = el('p', 'lukmods-dialog-text', message);
     const actions = el('div', 'lukmods-dialog-actions');
     const cancel = el('button', 'lukmods-btn', 'Cancel');
-    const confirm = el('button', 'lukmods-btn lukmods-primary', 'Confirm');
+    const confirm = el('button', 'lukmods-btn lukmods-primary', confirmLabel || 'Confirm');
     actions.append(cancel, confirm);
     dialog.append(head, text, actions);
     overlay.appendChild(dialog);
@@ -393,6 +395,20 @@
     confirm.focus();
   }
 
+  // DLL injection: mods/dll's "enabled" toggle (shown in General). Settings with "dll": true
+  // run inside that DLL, so they are always listed but only usable while it is on.
+  const DLL_REQUIRED = 'Requires DLL injection to be enabled in General settings';
+  const dllSwitch = (s) => {
+    const mod = s && s.mods.find((m) => m.id === 'dll');
+    const setting = mod && mod.settings.find((x) => x.key === 'enabled');
+    return setting ? { mod, setting } : null;
+  };
+  /** `shown`: the staged value (what the checkboxes show); otherwise the applied one (what the briefs describe). */
+  const dllOn = (s, shown) => {
+    const d = dllSwitch(s);
+    return Boolean(d && (shown ? shownValue(d.mod, d.setting) : d.setting.value));
+  };
+
   /** The control(s) of one setting. `labelled`: show its label (off when it is alone in its section,
    *  unless the setting has "labelled": true). */
   function fieldOf(mod, setting, labelled, busy) {
@@ -404,9 +420,26 @@
       input.type = 'checkbox';
       input.checked = Boolean(shown);
       input.disabled = busy;
-      input.addEventListener('change', () => stage(mod, setting, input.checked));
+      input.addEventListener('change', () => {
+        // a "confirm" toggle warns before it turns on; the acknowledgement is not kept, so
+        // every off -> on change asks again (Cancel leaves it off)
+        if (setting.confirm && input.checked) {
+          input.checked = false;
+          askConfirm(setting.confirm, setting.confirmLabel, () => stage(mod, setting, true));
+          return;
+        }
+        stage(mod, setting, input.checked);
+      });
       row.append(input, label);
       if (setting.hint) row.title = setting.hint;
+      if (setting.dll) {
+        row.appendChild(el('span', 'lukmods-tag', 'DLL'));
+        if (!dllOn(status, true)) {
+          input.disabled = true;
+          row.classList.add('lukmods-locked');
+          row.title = DLL_REQUIRED;
+        }
+      }
       return row;
     }
     const row = el('div', 'lukmods-field');
@@ -583,35 +616,26 @@
     return root;
   }
 
-  function section(name, brief, fill, modes, header) {
+  /**
+   * A collapsed section's brief: DLL parts first, in yellow, then the rest. `dll`: the labels of
+   * the DLL settings that are on, `rest`: the other parts; `empty` when there are none.
+   */
+  function briefOf(dll, rest, empty) {
+    const span = el('span', 'lukmods-brief');
+    const parts = [...dll.map((t) => ({ t, warn: true })), ...rest.map((t) => ({ t, warn: false }))];
+    if (!parts.length) parts.push({ t: empty, warn: false });
+    parts.forEach((p, i) => {
+      if (i) span.append(', ');
+      span.append(p.warn ? el('span', 'lukmods-warn-text', p.t) : p.t);
+    });
+    return span;
+  }
+
+  function section(name, brief, fill, modes) {
     const d = el('details', 'lukmods-section');
     d.dataset.section = name;
-    d.open = Boolean(open[name]);
+    d.open = name in open ? Boolean(open[name]) : OPEN_FIRST.includes(name);
     const summary = el('summary');
-    if (header) {
-      // A toggle with "placement": "header" in mod.json: the section's master switch. A click
-      // in it must not also collapse the section (the summary toggles on any click).
-      const shown = Boolean(shownValue(header.mod, header.setting));
-      const row = el('label', 'lukmods-head-toggle');
-      const input = el('input');
-      input.type = 'checkbox';
-      input.checked = shown;
-      input.disabled = Boolean(header.busy);
-      input.addEventListener('change', () => {
-        // a "confirm" switch warns before it turns on; the acknowledgement is not kept, so
-        // every off -> on transition asks again (Cancel leaves it off)
-        if (header.setting.confirm && input.checked) {
-          input.checked = false;
-          askConfirm(header.setting.confirm, () => stage(header.mod, header.setting, true));
-          return;
-        }
-        stage(header.mod, header.setting, input.checked);
-      });
-      row.addEventListener('click', (e) => e.stopPropagation());
-      row.append(input);
-      if (header.setting.hint) row.title = header.setting.hint;
-      summary.append(row);
-    }
     summary.append(el('span', '', name));
     summary.insertAdjacentHTML('beforeend', ICONS.chevron);
     if (modes) {
@@ -628,23 +652,25 @@
       });
       summary.appendChild(btn);
     }
-    summary.appendChild(el('span', 'lukmods-brief', brief));
+    summary.appendChild(brief);
     d.addEventListener('toggle', () => {
       open[name] = d.open;
       saveOpen();
     });
     const body = el('div', 'lukmods-fields');
     fill(body);
-    // with the header switch off, nothing in the body takes effect: say so with its looks
-    if (header && !Boolean(shownValue(header.mod, header.setting))) body.classList.add('lukmods-locked');
     d.append(summary, body);
     return d;
   }
 
-  /** General: the launcher preferences (applied at once) and the install's buttons. */
+  /** General: the launcher preferences (applied at once), the mod settings with "section":
+   *  "General" (staged, like every mod setting) and the install's buttons. */
   function generalSection(s) {
-    const brief = [s.autoUpdate && 'Auto-update', s.closeLauncherAfterStart && 'auto-close'].filter(Boolean).join(', ') || 'Manual updates';
-    return section('General', brief.charAt(0).toUpperCase() + brief.slice(1), (body) => {
+    const prefs = [s.autoUpdate && 'auto-update', s.closeLauncherAfterStart && 'auto-close'].filter(Boolean);
+    const dll = dllOn(s) ? ['DLL'] : [];
+    const rest = prefs.length ? prefs : ['manual updates'];
+    if (!dll.length) rest[0] = rest[0].charAt(0).toUpperCase() + rest[0].slice(1);
+    return section('General', briefOf(dll, rest), (body) => {
       const pref = (text, title, checked, set) => {
         const row = el('label', 'lukmods-field');
         const input = el('input');
@@ -659,6 +685,10 @@
         pref('Auto-update mods when the launcher starts', 'Install mod updates by themselves. Updates to the mods\' core then ask for a launcher restart.', Boolean(s.autoUpdate), api.setAutoUpdate),
         pref('Close launcher after starting the game', 'Close after the game starts successfully. The game keeps running on its own.', Boolean(s.closeLauncherAfterStart), api.setCloseLauncherAfterStart),
       );
+      for (const { mod, setting } of settingsIn(s, 'General')) {
+        const f = fieldOf(mod, setting, true, s.busy);
+        if (f) body.appendChild(f);
+      }
       const actions = el('div', 'lukmods-actions');
       const folder = el('button', 'lukmods-btn', 'Open mods folder');
       folder.addEventListener('click', () => api.openFolder());
@@ -676,37 +706,41 @@
     });
   }
 
+  const DRAWN = ['toggle', 'choice', 'range', 'matrix'];
+  /** The section a setting is drawn in: its own "section", else its mod's. */
+  const sectionOf = (mod, setting) => setting.section || mod.section;
+  /** The { mod, setting } pairs drawn in one section, in mod.json "order". */
+  const settingsIn = (s, name) =>
+    [...s.mods].sort((a, b) => a.order - b.order).flatMap((mod) => mod.settings.filter((x) => DRAWN.includes(x.type) && sectionOf(mod, x) === name).map((setting) => ({ mod, setting })));
+
   /** The mods' sections, in their mod.json order; a collapsed one shows its mods' brief state. */
   function modSections(s) {
     const groups = new Map();
     for (const mod of s.mods) {
-      if (!mod.settings.some((x) => ['toggle', 'choice', 'range', 'matrix'].includes(x.type))) continue;
-      if (!groups.has(mod.section)) groups.set(mod.section, { order: mod.order, mods: [] });
-      const g = groups.get(mod.section);
-      g.order = Math.min(g.order, mod.order);
-      g.mods.push(mod);
+      for (const setting of mod.settings) {
+        const name = sectionOf(mod, setting);
+        if (!DRAWN.includes(setting.type) || name === 'General') continue; // General draws its own
+        if (!groups.has(name)) groups.set(name, { order: mod.order, mods: [] });
+        const g = groups.get(name);
+        g.order = Math.min(g.order, mod.order);
+        if (!g.mods.includes(mod)) g.mods.push(mod);
+      }
     }
     return [...groups.entries()]
       .sort((a, b) => a[1].order - b[1].order || a[0].localeCompare(b[0]))
       .map(([name, g]) => {
-        const brief = g.mods.map((m) => m.brief).filter(Boolean).join(', ') || 'Off';
-        const count = g.mods.reduce((n, m) => n + m.settings.length, 0);
-        const modes = g.mods.some((m) => m.settings.some((x) => x.type === 'matrix' && x.simple && !x.simpleOnly));
-        // a "placement": "header" toggle belongs to the heading, not the body rows
-        const headerMod = g.mods.find((m) => m.settings.some((x) => x.placement === 'header' && x.type === 'toggle'));
-        const header = headerMod
-          ? { mod: headerMod, setting: headerMod.settings.find((x) => x.placement === 'header' && x.type === 'toggle'), busy: s.busy }
-          : null;
-        return section(name, brief, (body) => {
-          for (const mod of g.mods) {
-            for (const setting of mod.settings) {
-              if (setting.placement === 'header') continue;
-              const f = fieldOf(mod, setting, count > 1 || setting.labelled === true, s.busy);
-              if (f) body.appendChild(f);
-            }
+        const items = settingsIn(s, name);
+        // DLL settings that are on (and take effect: DLL injection is on) lead the brief, in yellow
+        const dll = dllOn(s) ? items.filter(({ setting }) => setting.dll && setting.value === true).map(({ setting }) => setting.brief || setting.label) : [];
+        const rest = g.mods.filter((m) => m.section === name).map((m) => m.brief).filter(Boolean);
+        const modes = items.some(({ setting: x }) => x.type === 'matrix' && x.simple && !x.simpleOnly);
+        return section(name, briefOf(dll, rest, 'Off'), (body) => {
+          for (const { mod, setting } of items) {
+            const f = fieldOf(mod, setting, items.length > 1 || setting.labelled === true, s.busy);
+            if (f) body.appendChild(f);
           }
           if (s.busy) body.classList.add('lukmods-busy');
-        }, modes, header);
+        }, modes);
       });
   }
 
